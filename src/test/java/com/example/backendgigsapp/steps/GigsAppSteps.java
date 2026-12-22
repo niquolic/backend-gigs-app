@@ -178,6 +178,77 @@ public class GigsAppSteps {
         requestText(HttpMethod.GET, "/getGigsByUserId", login, null);
     }
 
+    @When("user {string} has {int} gigs at venue {string} in {string}")
+    public void userHasGigsAtVenue(String login, int count, String venue, String city) {
+        for (int i = 0; i < count; i++) {
+            Map<String, Object> body = gigPayload(null, venue);
+            body.put("city", city);
+            requestMap(HttpMethod.POST, "/addGigToList", login, body);
+            assertEquals(201, lastResponse.getStatusCode().value(), responseBody());
+        }
+    }
+
+    @When("user {string} requests page {int} of their venue stats")
+    public void userRequestsVenueStats(String login, int page) {
+        requestMap(HttpMethod.GET, "/getVenueStatsOfUser?page=" + page, login, null);
+    }
+
+    @When("an unauthenticated client requests venue stats")
+    public void unauthenticatedClientRequestsVenueStats() {
+        requestText(HttpMethod.GET, "/getVenueStatsOfUser", null, null);
+    }
+
+    @Then("venue stats are {string} with next page {word}")
+    public void venueStatsAre(String expected, String hasNext) {
+        Map<?, ?> body = requireMapBody();
+        String actual = ((List<?>) body.get("content")).stream()
+                .map(item -> (Map<?, ?>) item)
+                .map(item -> item.get("venue") + "/" + item.get("city") + "=" + item.get("count"))
+                .collect(java.util.stream.Collectors.joining(", "));
+        assertEquals(expected, actual);
+        assertEquals(Boolean.valueOf(hasNext), body.get("hasNext"));
+    }
+
+    @When("user {string} has {int} gigs on {string} with bands {string}")
+    public void userHasGigsOnDate(String login, int count, String date, String bands) {
+        for (int i = 0; i < count; i++) {
+            Map<String, Object> body = gigPayload(null, "Zenith");
+            body.put("date", date);
+            body.put("bands", List.of(bands.split(", ")));
+            requestMap(HttpMethod.POST, "/addGigToList", login, body);
+            assertEquals(201, lastResponse.getStatusCode().value(), responseBody());
+        }
+    }
+
+    @When("user {string} requests page {int} of their year stats")
+    public void userRequestsYearStats(String login, int page) {
+        requestMap(HttpMethod.GET, "/getYearStatsOfUser?page=" + page, login, null);
+    }
+
+    @When("an unauthenticated client requests year stats")
+    public void unauthenticatedClientRequestsYearStats() {
+        requestText(HttpMethod.GET, "/getYearStatsOfUser", null, null);
+    }
+
+    @Then("year stats are {string} with next page {word}")
+    public void yearStatsAre(String expected, String hasNext) {
+        Map<?, ?> body = requireMapBody();
+        String actual = ((List<?>) body.get("content")).stream()
+                .map(item -> (Map<?, ?>) item)
+                .map(item -> item.get("year") + "=" + item.get("count"))
+                .collect(java.util.stream.Collectors.joining(", "));
+        assertEquals(expected, actual);
+        assertEquals(Boolean.valueOf(hasNext), body.get("hasNext"));
+    }
+
+    @Then("user {string} has seen {int} different bands")
+    public void userHasSeenDifferentBands(String login, int bands) {
+        requestMap(HttpMethod.GET, "/getGigStats", login, null);
+        assertEquals(200, lastResponse.getStatusCode().value(), responseBody());
+        Map<?, ?> body = requireMapBody();
+        assertEquals(bands, body.get("totalNumberOfBands"));
+    }
+
     @When("user {string} logs out")
     public void userLogsOut(String login) {
         requestText(HttpMethod.POST, "/logout", login, null);

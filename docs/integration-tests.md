@@ -5,7 +5,7 @@ The integration suite uses JUnit 5, Cucumber/Gherkin and Tzatziki to exercise th
 ## Run locally
 
 Requirements:
-- Java 21
+- Java 25
 - Docker (Testcontainers starts MongoDB automatically)
 
 Run all tests:

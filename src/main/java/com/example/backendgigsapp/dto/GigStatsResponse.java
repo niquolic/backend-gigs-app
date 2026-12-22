@@ -4,6 +4,7 @@ public record GigStatsResponse(
         Long totalNumberOfGigs,
         Long totalNumberOfGigsThisYear,
         Double totalPrice,
-        Double priceThisYear
+        Double priceThisYear,
+        Long totalNumberOfBands
 ) {
 }

@@ -3,7 +3,7 @@
 spring.mongodb.uri=${MONGODB_URI}
 spring.mongodb.database=${MONGODB_DATABASE:GigsAppDB}
 
-# In-memory statistics cache (30-minute safety expiration).
+# In-memory gigs and statistics cache (30-minute safety expiration).
 spring.cache.type=caffeine
 spring.cache.caffeine.spec=maximumSize=10000,expireAfterWrite=30m
 

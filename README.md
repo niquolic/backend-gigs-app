@@ -1,32 +1,133 @@
 # Guide de Déploiement - Gigs App
 
-## Déploiement Docker Hub
+Ce guide couvre les deux images du projet :
 
-```bash
-docker buildx build --platform linux/amd64,linux/arm64 -t username/repository --push .
-```
+| Service | Dossier | Contenu de l'image |
+|---|---|---|
+| Backend | `backend-gigs-app` | API Spring Boot (Java 25) |
+| Frontend web | `gigs-app-react-native` (`apps/web`) | Serveur Node.js pour l'app Next.js, sans l'app mobile |
 
-## Variables d'environnement
+Les commandes partent du dossier `gigs-app-v2`, qui contient ces deux dossiers.
 
-Définir ces variables avant chaque session de déploiement :
+> **Architecture des images** : Cloud Run n'accepte que `linux/amd64`. Sur un Mac Apple Silicon, un build Docker sans option produit de l'ARM64 : toujours garder `--platform linux/amd64`. Cloud Build construit directement en AMD64.
+
+## Variables
+
+À définir avant chaque session de déploiement :
 
 ```bash
 export PROJECT_ID="gigs-app-474018"
 export REGION="europe-west1"
-export FRONTEND_IMAGE_PATH="europe-west1-docker.pkg.dev/gigs-app-474018/gigs-app-frontend/gigs-app-frontend_angular"
-export BACKEND_IMAGE_PATH="europe-west1-docker.pkg.dev/gigs-app-474018/gigs-app-frontend/gigs-app-backend"
+export REGISTRY="europe-west1-docker.pkg.dev/gigs-app-474018/gigs-app-frontend"
+export BACKEND_IMAGE_PATH="$REGISTRY/gigs-app-backend"
+export WEB_IMAGE_PATH="$REGISTRY/gigs-app-web"
+export BACKEND_URL="https://springboot-backend-513726246973.europe-west1.run.app"
+export WEB_URL="https://gigs-web-513726246973.europe-west1.run.app"
+
+gcloud config set project $PROJECT_ID
 ```
 
-## Déploiement du Backend (Spring Boot)
+`WEB_URL` est l'adresse que Cloud Run donnera au service `gigs-web` (`https://<service>-<numéro du projet>.<région>.run.app`). Elle est donc connue avant le premier déploiement.
+
+## Configuration des services
+
+| Service | Variable | Moment | Rôle |
+|---|---|---|---|
+| Web | `NEXT_PUBLIC_SITE_URL` | **Build** | Adresse publique du site, figée dans les pages. La changer oblige à reconstruire l'image. |
+| Web | `GIGS_API_URL` | Exécution | Adresse du backend. Sans elle, le web utilise le backend de production. |
+| Web | `PORT` | Exécution | Port d'écoute, 8080 par défaut. Fourni par Cloud Run. |
+| Back | `MONGODB_URI` | Exécution | **Secret.** Adresse de connexion MongoDB. |
+| Back | `JWT_SECRET` | Exécution | **Secret.** Au moins 32 octets aléatoires. Le changer déconnecte tout le monde. |
+| Back | `JWT_EXPIRATION_MS` | Exécution | Durée de session. 15 minutes par défaut ; `2592000000` (30 jours) correspond au cookie du web. |
+| Back | `MONGODB_DATABASE` | Exécution | `GigsAppDB` par défaut. |
+
+Aucun secret ne doit entrer dans une image. `application.properties` (vrais identifiants, usage local) est exclu par `.dockerignore` : l'image du backend contient `application.properties.example`, qui lit les variables ci-dessus.
+
+## Publier sur Docker Hub et Artifact Registry
+
+Chaque image est construite une seule fois sur le Mac, puis envoyée aux deux endroits. Se connecter d'abord :
 
 ```bash
-# 1. Aller dans le dossier backend
+docker login -u nicolasdebruycker
+gcloud auth login
+gcloud auth configure-docker europe-west1-docker.pkg.dev
+```
+
+**Backend :**
+
+```bash
+cd backend-gigs-app
+docker buildx build --platform linux/amd64 \
+  -t nicolasdebruycker/gigs-app-backend_java:latest \
+  -t $BACKEND_IMAGE_PATH:latest --push .
+cd ..
+```
+
+**Web**, à construire depuis la racine du monorepo, car le `package-lock.json` et `packages/shared` sont communs :
+
+```bash
+cd gigs-app-react-native
+docker buildx build --platform linux/amd64 \
+  -f apps/web/Dockerfile \
+  --build-arg NEXT_PUBLIC_SITE_URL=$WEB_URL \
+  -t nicolasdebruycker/gigs-app-frontend_react:latest \
+  -t $WEB_IMAGE_PATH:latest --push .
+cd ..
+```
+
+**Vérifier l'architecture d'une image publiée** (la réponse doit contenir `linux/amd64` et pas `linux/arm64` ; une ligne `unknown/unknown` est normale) :
+
+```bash
+docker buildx imagetools inspect nicolasdebruycker/gigs-app-backend_java:latest
+docker buildx imagetools inspect nicolasdebruycker/gigs-app-frontend_react:latest
+```
+
+## Google Cloud (Artifact Registry + Cloud Run)
+
+Déployer le backend en premier : le web utilise ses routes les plus récentes.
+
+### Première fois : créer les secrets du backend
+
+Cette étape est inutile si le service `springboot-backend` a déjà `MONGODB_URI` et `JWT_SECRET`. Pour voir sa configuration (attention, les variables en clair s'affichent) :
+
+```bash
+gcloud run services describe springboot-backend --region=$REGION
+```
+
+Sinon, `read -rs` permet de coller chaque valeur sans l'afficher ni la garder dans l'historique :
+
+```bash
+gcloud services enable secretmanager.googleapis.com
+
+read -rs VALUE && printf '%s' "$VALUE" | gcloud secrets create gigs-mongodb-uri --data-file=-
+read -rs VALUE && printf '%s' "$VALUE" | gcloud secrets create gigs-jwt-secret --data-file=-
+unset VALUE
+
+# Autoriser Cloud Run à les lire (compte de service par défaut du projet)
+for SECRET in gigs-mongodb-uri gigs-jwt-secret; do
+  gcloud secrets add-iam-policy-binding $SECRET \
+    --member="serviceAccount:513726246973-compute@developer.gserviceaccount.com" \
+    --role="roles/secretmanager.secretAccessor"
+done
+```
+
+Ajouter ensuite cette option au premier `gcloud run deploy` du backend. Cloud Run la conserve pour les déploiements suivants :
+
+```bash
+--set-secrets=MONGODB_URI=gigs-mongodb-uri:latest,JWT_SECRET=gigs-jwt-secret:latest
+```
+
+Si l'une de ces variables existe déjà en clair sur le service, la retirer d'abord avec `gcloud run services update springboot-backend --region=$REGION --remove-env-vars=<NOM>`.
+
+### Backend (Spring Boot)
+
+```bash
 cd backend-gigs-app
 
-# 2. Build avec Cloud Build
+# 1. Build et publication dans Artifact Registry (inutile si l'image vient d'être publiée depuis le Mac)
 gcloud builds submit --tag $BACKEND_IMAGE_PATH
 
-# 3. Deploy sur Cloud Run
+# 2. Déploiement sur Cloud Run
 gcloud run deploy springboot-backend \
   --image=$BACKEND_IMAGE_PATH \
   --platform=managed \
@@ -34,31 +135,77 @@ gcloud run deploy springboot-backend \
   --allow-unauthenticated \
   --port=8080 \
   --memory=1Gi \
-  --timeout=300
+  --timeout=300 \
+  --max-instances=1 \
+  --update-env-vars=JWT_EXPIRATION_MS=2592000000
+
+cd ..
 ```
 
-## Déploiement du Frontend (Angular)
+**Pourquoi `--max-instances=1`** : les concerts et les statistiques sont gardés dans un cache en mémoire, propre à chaque instance. Avec plusieurs instances, une modification ne viderait que le cache de l'instance qui la reçoit, et les autres pourraient afficher d'anciennes données pendant 30 minutes au plus. Pour monter à plusieurs instances, il faudrait un cache partagé (Redis par exemple).
+
+Le cache dépend de ces deux lignes, déjà présentes dans l'image grâce à `application.properties.example`. Si la production utilise un autre fichier de configuration, les y reporter :
+
+```properties
+spring.cache.type=caffeine
+spring.cache.caffeine.spec=maximumSize=10000,expireAfterWrite=30m
+```
+
+### Frontend web (Next.js)
 
 ```bash
-# 1. Aller dans le dossier frontend
-cd gigs-app-angular
+cd gigs-app-react-native
 
-# 2. Build avec Cloud Build
-gcloud builds submit --tag $FRONTEND_IMAGE_PATH
+# 1. Build et publication dans Artifact Registry (inutile si l'image vient d'être publiée depuis le Mac)
+gcloud builds submit --config apps/web/cloudbuild.yaml \
+  --substitutions _IMAGE=$WEB_IMAGE_PATH,_SITE_URL=$WEB_URL .
 
-# 3. Deploy sur Cloud Run
-gcloud run deploy angular-frontend \
-  --image=$FRONTEND_IMAGE_PATH \
+# 2. Déploiement sur Cloud Run
+gcloud run deploy gigs-web \
+  --image=$WEB_IMAGE_PATH \
   --platform=managed \
   --region=$REGION \
   --allow-unauthenticated \
-  --port=8080
+  --port=8080 \
+  --set-env-vars=GIGS_API_URL=$BACKEND_URL
+
+cd ..
+```
+
+`gcloud builds submit --tag` ne convient pas au web : il cherche un `Dockerfile` à la racine, alors que celui du web est dans `apps/web`.
+
+## Tester les images en local
+
+`--load` garde l'image sur le Mac au lieu de la publier. L'image AMD64 y tourne en émulation, donc plus lentement.
+
+```bash
+cd gigs-app-react-native
+docker buildx build --platform linux/amd64 \
+  -f apps/web/Dockerfile \
+  --build-arg NEXT_PUBLIC_SITE_URL=http://localhost:3000 \
+  -t gigs-app-web:local --load .
+docker run --rm --platform linux/amd64 -p 3000:8080 \
+  -e GIGS_API_URL=http://host.docker.internal:8080 \
+  gigs-app-web:local
+```
+
+Le web répond sur http://localhost:3000 et appelle ici un backend lancé sur le Mac (port 8080). Utiliser Chrome ou Firefox : le cookie de session est `Secure` et Safari le refuse en HTTP.
+
+Pour le backend, avec `MONGODB_URI` et `JWT_SECRET` déjà définies dans le terminal :
+
+```bash
+cd backend-gigs-app
+docker buildx build --platform linux/amd64 -t gigs-app-backend:local --load .
+docker run --rm --platform linux/amd64 -p 8080:8080 \
+  -e MONGODB_URI -e JWT_SECRET -e JWT_EXPIRATION_MS=2592000000 \
+  gigs-app-backend:local
 ```
 
 ## URLs des Services
 
-- **Frontend**: https://angular-frontend-513726246973.europe-west1.run.app
-- **Backend**: https://springboot-backend-513726246973.europe-west1.run.app
+- **Frontend web** : https://gigs-web-513726246973.europe-west1.run.app (après le premier déploiement)
+- **Backend** : https://springboot-backend-513726246973.europe-west1.run.app
+- **Ancien frontend Angular** : https://angular-frontend-513726246973.europe-west1.run.app (peut être supprimé une fois le nouveau web en ligne)
 
 ## Commandes Utiles
 
@@ -77,9 +224,9 @@ gcloud logging read "resource.type=cloud_run_revision AND resource.labels.servic
   --format="table(timestamp,textPayload)"
 ```
 
-**Logs Frontend :**
+**Logs Frontend web :**
 ```bash
-gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=angular-frontend" \
+gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=gigs-web" \
   --limit=20 \
   --format="table(timestamp,textPayload)"
 ```
@@ -93,29 +240,35 @@ gcloud run services delete <service-name> --region=$REGION
 ## Architecture
 
 ```
-┌─────────────────┐
-│   Angular App   │ (Port 8080)
-│   (Frontend)    │
-└────────┬────────┘
-         │
-         │ HTTPS
-         ▼
-┌─────────────────┐
-│  Spring Boot    │ (Port 8080)
-│   (Backend)     │
-└─────────────────┘
+┌─────────────┐
+│ Navigateur  │
+└──────┬──────┘
+       │ HTTPS (cookie HttpOnly)
+       ▼
+┌─────────────────┐      ┌─────────────┐
+│    gigs-web     │      │ App mobile  │
+│ (Next.js, 8080) │      │   (Expo)    │
+└──────┬──────────┘      └──────┬──────┘
+       │ HTTPS (Bearer)         │ HTTPS (Bearer)
+       ▼                        ▼
+┌────────────────────────────────────────┐
+│    springboot-backend (Spring, 8080)   │
+└──────────────────┬─────────────────────┘
+                   ▼
+                MongoDB
 ```
 
 ## Configuration CORS
 
-Le backend autorise les requêtes depuis :
-- `https://angular-frontend-513726246973.europe-west1.run.app` (production)
-- `http://localhost:4200` (développement local)
+Le nouveau web n'a **rien à ajouter** dans le CORS du backend : le navigateur ne parle qu'à `gigs-web`, et c'est le serveur Next.js qui appelle le backend. Il n'y a pas non plus d'adresse de redirection à déclarer.
+
+Le CORS ne concerne que les clients qui appellent le backend depuis un navigateur. Origines autorisées dans `SecurityConfig.java` :
+- `https://angular-frontend-513726246973.europe-west1.run.app` (ancien frontend Angular)
+- `http://localhost:4200` (Angular en local)
+- `http://localhost:8081` et `http://localhost:19006` (Expo dans un navigateur)
 
 ## Notes Importantes
 
-- Les deux services utilisent le port **8080** en interne
-- Cloud Run assigne automatiquement un port externe (443 pour HTTPS)
-- Les images sont stockées dans **Artifact Registry** (region: europe-west1)
-- Utiliser **Cloud Build** pour éviter les problèmes d'architecture ARM64 vs AMD64
-- Les déploiements sont gérés avec `--allow-unauthenticated` (accès public)
+- Les deux services écoutent sur le port **8080** en interne ; Cloud Run les expose en HTTPS (443)
+- Les images sont stockées dans **Artifact Registry** (région europe-west1), dans le dépôt `gigs-app-frontend` pour le back comme pour le web
+- Les services sont déployés avec `--allow-unauthenticated` (accès public) ; la connexion est gérée par l'application

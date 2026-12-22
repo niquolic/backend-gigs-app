@@ -1,0 +1,13 @@
+.git
+.github
+.gradle
+.idea
+build
+out
+docs
+**/.DS_Store
+
+# Configuration locale : contient de vrais identifiants, ne doit jamais entrer dans une image.
+**/application.properties
+**/flyway.toml
+**/.env*

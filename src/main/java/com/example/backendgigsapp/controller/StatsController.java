@@ -2,6 +2,8 @@ package com.example.backendgigsapp.controller;
 
 import com.example.backendgigsapp.dto.BandStatsPageResponse;
 import com.example.backendgigsapp.dto.GigStatsResponse;
+import com.example.backendgigsapp.dto.VenueStatsPageResponse;
+import com.example.backendgigsapp.dto.YearStatsPageResponse;
 import com.example.backendgigsapp.entity.StatsCountryEntity;
 import com.example.backendgigsapp.service.StatsService;
 import org.springframework.security.core.Authentication;
@@ -35,5 +37,19 @@ public class StatsController {
     @GetMapping("/getCountryStatsOfUser")
     public List<StatsCountryEntity> getCountryStatsOfUser(Authentication authentication) {
         return statsService.getCountryStatsOfUser(authentication.getName());
+    }
+
+    @GetMapping("/getVenueStatsOfUser")
+    public VenueStatsPageResponse getVenueStatsOfUser(
+            @RequestParam(defaultValue = "0") int page,
+            Authentication authentication) {
+        return statsService.getVenueStatsOfUser(authentication.getName(), page);
+    }
+
+    @GetMapping("/getYearStatsOfUser")
+    public YearStatsPageResponse getYearStatsOfUser(
+            @RequestParam(defaultValue = "0") int page,
+            Authentication authentication) {
+        return statsService.getYearStatsOfUser(authentication.getName(), page);
     }
 }
