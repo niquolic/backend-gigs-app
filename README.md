@@ -84,26 +84,29 @@ docker buildx imagetools inspect nicolasdebruycker/gigs-app-frontend_react:lates
 
 ## Google Cloud (Artifact Registry + Cloud Run)
 
+Si le dépôt d'images `gigs-app-frontend` n'existe pas ou a été supprimé, le créer avant de publier :
+
+```bash
+gcloud artifacts repositories create gigs-app-frontend \
+  --repository-format=docker --location=$REGION
+```
+
 Déployer le backend en premier : le web utilise ses routes les plus récentes.
 
 ### Première fois : créer les secrets du backend
 
-Cette étape est inutile si le service `springboot-backend` a déjà `MONGODB_URI` et `JWT_SECRET`. Pour voir sa configuration (attention, les variables en clair s'affichent) :
-
-```bash
-gcloud run services describe springboot-backend --region=$REGION
-```
-
-Sinon, `read -rs` permet de coller chaque valeur sans l'afficher ni la garder dans l'historique :
+Le backend a besoin de `MONGODB_URI` et `JWT_SECRET`. Ces commandes, à lancer depuis `backend-gigs-app`, reprennent les valeurs de `application.properties` sans les afficher :
 
 ```bash
 gcloud services enable secretmanager.googleapis.com
 
-read -rs VALUE && printf '%s' "$VALUE" | gcloud secrets create gigs-mongodb-uri --data-file=-
-read -rs VALUE && printf '%s' "$VALUE" | gcloud secrets create gigs-jwt-secret --data-file=-
-unset VALUE
+sed -n 's/^spring.mongodb.uri=//p' src/main/resources/application.properties | tr -d '\n' | gcloud secrets create gigs-mongodb-uri --data-file=-
+sed -n 's/^jwt.secret=//p' src/main/resources/application.properties | tr -d '\n' | gcloud secrets create gigs-jwt-secret --data-file=-
+```
 
-# Autoriser Cloud Run à les lire (compte de service par défaut du projet)
+Autoriser ensuite Cloud Run à les lire (compte de service par défaut du projet) :
+
+```bash
 for SECRET in gigs-mongodb-uri gigs-jwt-secret; do
   gcloud secrets add-iam-policy-binding $SECRET \
     --member="serviceAccount:513726246973-compute@developer.gserviceaccount.com" \
@@ -111,23 +114,21 @@ for SECRET in gigs-mongodb-uri gigs-jwt-secret; do
 done
 ```
 
-Ajouter ensuite cette option au premier `gcloud run deploy` du backend. Cloud Run la conserve pour les déploiements suivants :
-
-```bash
---set-secrets=MONGODB_URI=gigs-mongodb-uri:latest,JWT_SECRET=gigs-jwt-secret:latest
-```
-
-Si l'une de ces variables existe déjà en clair sur le service, la retirer d'abord avec `gcloud run services update springboot-backend --region=$REGION --remove-env-vars=<NOM>`.
+L'option `--set-secrets` du déploiement ci-dessous relie ces secrets au service. Pour changer une valeur plus tard, remplacer `create` par `versions add`, puis redéployer.
 
 ### Backend (Spring Boot)
 
+**1. Build et publication dans Artifact Registry** (inutile si l'image vient d'être publiée depuis le Mac)
+
 ```bash
 cd backend-gigs-app
-
-# 1. Build et publication dans Artifact Registry (inutile si l'image vient d'être publiée depuis le Mac)
 gcloud builds submit --tag $BACKEND_IMAGE_PATH
+cd ..
+```
 
-# 2. Déploiement sur Cloud Run
+**2. Déploiement sur Cloud Run**
+
+```bash
 gcloud run deploy springboot-backend \
   --image=$BACKEND_IMAGE_PATH \
   --platform=managed \
@@ -137,9 +138,8 @@ gcloud run deploy springboot-backend \
   --memory=1Gi \
   --timeout=300 \
   --max-instances=1 \
+  --set-secrets=MONGODB_URI=gigs-mongodb-uri:latest,JWT_SECRET=gigs-jwt-secret:latest \
   --update-env-vars=JWT_EXPIRATION_MS=2592000000
-
-cd ..
 ```
 
 **Pourquoi `--max-instances=1`** : les concerts et les statistiques sont gardés dans un cache en mémoire, propre à chaque instance. Avec plusieurs instances, une modification ne viderait que le cache de l'instance qui la reçoit, et les autres pourraient afficher d'anciennes données pendant 30 minutes au plus. Pour monter à plusieurs instances, il faudrait un cache partagé (Redis par exemple).
@@ -153,14 +153,18 @@ spring.cache.caffeine.spec=maximumSize=10000,expireAfterWrite=30m
 
 ### Frontend web (Next.js)
 
+**1. Build et publication dans Artifact Registry** (inutile si l'image vient d'être publiée depuis le Mac)
+
 ```bash
 cd gigs-app-react-native
-
-# 1. Build et publication dans Artifact Registry (inutile si l'image vient d'être publiée depuis le Mac)
 gcloud builds submit --config apps/web/cloudbuild.yaml \
   --substitutions _IMAGE=$WEB_IMAGE_PATH,_SITE_URL=$WEB_URL .
+cd ..
+```
 
-# 2. Déploiement sur Cloud Run
+**2. Déploiement sur Cloud Run**
+
+```bash
 gcloud run deploy gigs-web \
   --image=$WEB_IMAGE_PATH \
   --platform=managed \
@@ -168,8 +172,6 @@ gcloud run deploy gigs-web \
   --allow-unauthenticated \
   --port=8080 \
   --set-env-vars=GIGS_API_URL=$BACKEND_URL
-
-cd ..
 ```
 
 `gcloud builds submit --tag` ne convient pas au web : il cherche un `Dockerfile` à la racine, alors que celui du web est dans `apps/web`.
@@ -203,38 +205,137 @@ docker run --rm --platform linux/amd64 -p 8080:8080 \
 
 ## URLs des Services
 
-- **Frontend web** : https://gigs-web-513726246973.europe-west1.run.app (après le premier déploiement)
+- **Frontend web** : https://gigs-web-513726246973.europe-west1.run.app
 - **Backend** : https://springboot-backend-513726246973.europe-west1.run.app
-- **Ancien frontend Angular** : https://angular-frontend-513726246973.europe-west1.run.app (peut être supprimé une fois le nouveau web en ligne)
+- **Ancien frontend Angular** : https://angular-frontend-513726246973.europe-west1.run.app (remplacé par le nouveau web, peut être supprimé)
 
-## Commandes Utiles
+## Aide-mémoire GCP
 
-### Vérifier l'état des services
+Ces commandes utilisent les variables définies au début de ce guide.
+
+### Mettre en ligne une nouvelle version
+
+Publier d'abord la nouvelle image, puis redéployer : pousser une image `latest` ne met pas le service à jour. Les réglages existants (secrets, variables, mémoire) sont conservés.
+
+```bash
+gcloud run deploy springboot-backend --image=$BACKEND_IMAGE_PATH --region=$REGION
+gcloud run deploy gigs-web --image=$WEB_IMAGE_PATH --region=$REGION
+```
+
+### Services
+
+Lister les services et leurs adresses :
 
 ```bash
 gcloud run services list --region=$REGION
 ```
 
-### Voir les logs
+Voir la configuration d'un service (les secrets apparaissent par leur nom, sans leur valeur) :
 
-**Logs Backend :**
 ```bash
-gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=springboot-backend" \
+gcloud run services describe springboot-backend --region=$REGION
+```
+
+Vérifier que tout répond (attendu : `401` pour le backend, qui demande une connexion, et `200` pour le web) :
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" $BACKEND_URL/getGigStats
+curl -s -o /dev/null -w "%{http_code}\n" $WEB_URL
+```
+
+Supprimer un service (définitif) :
+
+```bash
+gcloud run services delete <service> --region=$REGION
+```
+
+### Logs
+
+```bash
+gcloud run services logs read springboot-backend --region=$REGION --limit=50
+gcloud run services logs read gigs-web --region=$REGION --limit=50
+```
+
+Seulement les erreurs du backend :
+
+```bash
+gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=springboot-backend AND severity>=ERROR" \
   --limit=20 \
   --format="table(timestamp,textPayload)"
 ```
 
-**Logs Frontend web :**
+### Secrets
+
+| Secret | Variable du backend |
+|---|---|
+| `gigs-mongodb-uri` | `MONGODB_URI` |
+| `gigs-jwt-secret` | `JWT_SECRET` |
+
+Lister les secrets, puis les versions de l'un d'eux (sans afficher les valeurs) :
+
 ```bash
-gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=gigs-web" \
-  --limit=20 \
-  --format="table(timestamp,textPayload)"
+gcloud secrets list
+gcloud secrets versions list gigs-mongodb-uri
 ```
 
-### Supprimer un service
+**Changer une valeur.** Coller la nouvelle valeur après la première commande, puis Entrée : rien ne s'affiche, et elle ne reste pas dans l'historique.
 
 ```bash
-gcloud run services delete <service-name> --region=$REGION
+read -rs VALUE
+```
+
+```bash
+printf '%s' "$VALUE" | gcloud secrets versions add gigs-mongodb-uri --data-file=-
+unset VALUE
+```
+
+**Faire prendre en compte la nouvelle valeur.** Le backend lit les secrets à son démarrage. Cette commande crée une nouvelle révision, donc un redémarrage :
+
+```bash
+gcloud run services update springboot-backend --region=$REGION \
+  --update-env-vars=SECRETS_UPDATED_AT=$(date +%s)
+```
+
+Une fois le backend vérifié, désactiver l'ancienne version (réversible avec `enable`) :
+
+```bash
+gcloud secrets versions disable <numéro> --secret=gigs-mongodb-uri
+```
+
+Changer `gigs-jwt-secret` déconnecte tous les utilisateurs. La commande `gcloud secrets versions access` affiche la valeur en clair : à éviter dans un terminal partagé ou enregistré.
+
+### Variables non secrètes
+
+`--update-env-vars` modifie une variable sans toucher aux autres, alors que `--set-env-vars` remplace toute la liste.
+
+```bash
+gcloud run services update gigs-web --region=$REGION --update-env-vars=GIGS_API_URL=$BACKEND_URL
+```
+
+### Revenir à une version précédente
+
+```bash
+gcloud run revisions list --service=springboot-backend --region=$REGION
+gcloud run services update-traffic springboot-backend --region=$REGION --to-revisions=<révision>=100
+```
+
+Les déploiements suivants ne recevront plus de trafic tant que cette commande n'est pas lancée :
+
+```bash
+gcloud run services update-traffic springboot-backend --region=$REGION --to-latest
+```
+
+### Images
+
+```bash
+gcloud artifacts repositories list
+gcloud artifacts docker images list $REGISTRY --include-tags
+```
+
+Supprimer une image précise (définitif). Ne pas supprimer le dépôt `gigs-app-frontend` : il contient les images du back et du web.
+
+```bash
+gcloud artifacts docker images delete $REGISTRY/<image>@sha256:<empreinte>
 ```
 
 ## Architecture
