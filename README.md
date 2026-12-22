@@ -45,7 +45,7 @@ Aucun secret ne doit entrer dans une image. `application.properties` (vrais iden
 
 ## Publier sur Docker Hub et Artifact Registry
 
-Chaque image est construite une seule fois sur le Mac, puis envoyée aux deux endroits. Se connecter d'abord :
+Chaque image est construite une seule fois sur le Mac, puis envoyée aux deux endroits. `--builder desktop-linux` utilise le moteur de Docker Desktop : le builder par défaut du Mac (`mybuilder`) se bloque à la fin du build du backend. Se connecter d'abord :
 
 ```bash
 docker login -u nicolasdebruycker
@@ -57,7 +57,7 @@ gcloud auth configure-docker europe-west1-docker.pkg.dev
 
 ```bash
 cd backend-gigs-app
-docker buildx build --platform linux/amd64 \
+docker buildx build --builder desktop-linux --platform linux/amd64 \
   -t nicolasdebruycker/gigs-app-backend_java:latest \
   -t $BACKEND_IMAGE_PATH:latest --push .
 cd ..
@@ -67,7 +67,7 @@ cd ..
 
 ```bash
 cd gigs-app-react-native
-docker buildx build --platform linux/amd64 \
+docker buildx build --builder desktop-linux --platform linux/amd64 \
   -f apps/web/Dockerfile \
   --build-arg NEXT_PUBLIC_SITE_URL=$WEB_URL \
   -t nicolasdebruycker/gigs-app-frontend_react:latest \
@@ -180,7 +180,7 @@ cd ..
 
 ```bash
 cd gigs-app-react-native
-docker buildx build --platform linux/amd64 \
+docker buildx build --builder desktop-linux --platform linux/amd64 \
   -f apps/web/Dockerfile \
   --build-arg NEXT_PUBLIC_SITE_URL=http://localhost:3000 \
   -t gigs-app-web:local --load .
@@ -195,7 +195,7 @@ Pour le backend, avec `MONGODB_URI` et `JWT_SECRET` déjà définies dans le ter
 
 ```bash
 cd backend-gigs-app
-docker buildx build --platform linux/amd64 -t gigs-app-backend:local --load .
+docker buildx build --builder desktop-linux --platform linux/amd64 -t gigs-app-backend:local --load .
 docker run --rm --platform linux/amd64 -p 8080:8080 \
   -e MONGODB_URI -e JWT_SECRET -e JWT_EXPIRATION_MS=2592000000 \
   gigs-app-backend:local
