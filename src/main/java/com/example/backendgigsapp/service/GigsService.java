@@ -86,6 +86,8 @@ public class GigsService {
         gig.setDate(request.date());
         gig.setPrice(request.price() == null ? null
                 : BigDecimal.valueOf(request.price()).setScale(2, RoundingMode.HALF_UP));
+        gig.setRating(request.rating() == null ? null : BigDecimal.valueOf(request.rating()));
+        gig.setReview(request.review() == null || request.review().isBlank() ? null : request.review().trim());
         gig.setVenue(findOrCreateVenue(request.venue(), request.city(), request.country()));
         gig.setArtists(new ArrayList<>(request.bands().stream().map(this::findOrCreateArtist).toList()));
     }

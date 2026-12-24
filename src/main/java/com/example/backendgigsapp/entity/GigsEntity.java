@@ -50,4 +50,8 @@ public class GigsEntity {
     private LocalDate date;
 
     private BigDecimal price;
+
+    private BigDecimal rating;
+
+    private String review;
 }

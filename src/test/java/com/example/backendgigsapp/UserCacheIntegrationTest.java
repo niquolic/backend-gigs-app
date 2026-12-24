@@ -43,8 +43,11 @@ class UserCacheIntegrationTest extends AbstractPostgresIntegrationTest {
                 gigsService::getGigsByUserId,
                 statsService::getGigStats,
                 statsService::getCountryStatsOfUser,
+                statsService::getGigsPerYearOfUser,
+                statsService::getRatingStatsOfUser,
                 user -> statsService.getStatsOfUser(user, 0),
                 user -> statsService.getStatsOfUser(user, 1),
+                user -> statsService.getCountryRankingOfUser(user, 0),
                 user -> statsService.getVenueStatsOfUser(user, 0),
                 user -> statsService.getVenueStatsOfUser(user, 1),
                 user -> statsService.getYearStatsOfUser(user, 0),
@@ -92,6 +95,6 @@ class UserCacheIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     private GigRequest gig(String id, String venue) {
-        return new GigRequest(id, List.of("Architects"), LocalDate.of(2026, 11, 10), "Lille", "France", venue, 35.0);
+        return new GigRequest(id, List.of("Architects"), LocalDate.of(2026, 11, 10), "Lille", "France", venue, 35.0, 4.5, null);
     }
 }

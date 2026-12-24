@@ -14,6 +14,8 @@ import org.springframework.web.client.RestClient;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -206,6 +208,60 @@ public class GigsAppSteps {
         assertEquals(price, ((Number) body.get("totalPrice")).doubleValue());
     }
 
+    @When("user {string} saves a gig {int} days from now rated {string} with review {string}")
+    public void userSavesRatedGig(String login, int days, String rating, String review) {
+        Map<String, Object> body = gigPayload(null, "Le Splendid");
+        body.put("date", LocalDate.now(ZoneId.of("Europe/Paris")).plusDays(days).toString());
+        body.put("rating", rating.isEmpty() ? null : Double.valueOf(rating));
+        body.put("review", review);
+        requestMap(HttpMethod.POST, "/addGigToList", login, body);
+        if (lastResponse.getStatusCode().is2xxSuccessful()) {
+            gigIds.put(login, String.valueOf(requireMapBody().get("id")));
+        }
+    }
+
+    @When("user {string} saves a review of {int} characters")
+    public void userSavesLongReview(String login, int length) {
+        userSavesRatedGig(login, -1, "", "a".repeat(length));
+    }
+
+    @Then("response rating is {string} and review is {string}")
+    public void responseRatingAndReviewAre(String rating, String review) {
+        assertEquals(rating.isEmpty() ? null : Double.valueOf(rating), requireMapBody().get("rating"));
+        assertEquals(review.isEmpty() ? null : review, requireMapBody().get("review"));
+    }
+
+    @Then("rating stats of {string} are {string} with average {double}")
+    public void ratingStatsAre(String login, String expected, double average) {
+        requestMap(HttpMethod.GET, "/getRatingStatsOfUser", login, null);
+        Map<?, ?> body = requireMapBody();
+        assertEquals(expected, ((List<?>) body.get("distribution")).stream()
+                .map(item -> (Map<?, ?>) item)
+                .map(item -> item.get("rating") + "=" + item.get("count"))
+                .collect(java.util.stream.Collectors.joining(", ")));
+        assertEquals(average, ((Number) body.get("average")).doubleValue(), 0.001);
+    }
+
+    @Then("user {string} has {int} gigs in total and {int} in every ranking")
+    public void userHasGigsInRankings(String login, int listed, int counted) throws Exception {
+        requestText(HttpMethod.GET, "/getGigsByUserId", login, null);
+        assertEquals(listed, objectMapper.readValue(lastResponse.getBody(), List.class).size());
+        requestMap(HttpMethod.GET, "/getGigStats", login, null);
+        assertEquals(counted, requireMapBody().get("totalNumberOfGigs"));
+        for (String path : List.of("/getStatsOfUser", "/getCountryRankingOfUser", "/getVenueStatsOfUser", "/getYearStatsOfUser")) {
+            requestMap(HttpMethod.GET, path, login, null);
+            assertEquals(counted, sumOfCounts((List<?>) requireMapBody().get("content")), path);
+        }
+        for (String path : List.of("/getCountryStatsOfUser", "/getGigsPerYearOfUser")) {
+            requestText(HttpMethod.GET, path, login, null);
+            assertEquals(counted, sumOfCounts(objectMapper.readValue(lastResponse.getBody(), List.class)), path);
+        }
+    }
+
+    private int sumOfCounts(List<?> stats) {
+        return stats.stream().mapToInt(item -> ((Number) ((Map<?, ?>) item).get("count")).intValue()).sum();
+    }
+
     @When("an unauthenticated client requests the gigs list")
     public void unauthenticatedClientRequestsGigs() {
         requestText(HttpMethod.GET, "/getGigsByUserId", null, null);
@@ -229,6 +285,28 @@ public class GigsAppSteps {
     @When("user {string} requests page {int} of their venue stats")
     public void userRequestsVenueStats(String login, int page) {
         requestMap(HttpMethod.GET, "/getVenueStatsOfUser?page=" + page, login, null);
+    }
+
+    @When("user {string} has one gig in each of {string}")
+    public void userHasOneGigInEachCountry(String login, String countries) {
+        for (String country : countries.split(", ")) {
+            Map<String, Object> body = gigPayload(null, "Arena");
+            body.put("country", country);
+            requestMap(HttpMethod.POST, "/addGigToList", login, body);
+            assertEquals(201, lastResponse.getStatusCode().value(), responseBody());
+        }
+    }
+
+    @Then("page {int} of the country ranking of {string} is {string} with next page {word}")
+    public void countryRankingIs(int page, String login, String expected, String hasNext) {
+        requestMap(HttpMethod.GET, "/getCountryRankingOfUser?page=" + page, login, null);
+        Map<?, ?> body = requireMapBody();
+        String actual = ((List<?>) body.get("content")).stream()
+                .map(item -> (Map<?, ?>) item)
+                .map(item -> item.get("country") + "=" + item.get("count"))
+                .collect(java.util.stream.Collectors.joining(", "));
+        assertEquals(expected, actual);
+        assertEquals(Boolean.valueOf(hasNext), body.get("hasNext"));
     }
 
     @When("an unauthenticated client requests venue stats")

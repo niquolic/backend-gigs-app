@@ -11,5 +11,7 @@ public record GigResponse(
         String city,
         String country,
         String venue,
-        Double price
+        Double price,
+        Double rating,
+        String review
 ) {}
