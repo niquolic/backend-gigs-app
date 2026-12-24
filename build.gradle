@@ -29,7 +29,10 @@ ext {
 
 dependencies {
     implementation platform(SpringBootPlugin.BOM_COORDINATES)
-    implementation 'org.springframework.boot:spring-boot-starter-data-mongodb'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-flyway'
+    runtimeOnly 'org.flywaydb:flyway-database-postgresql'
+    runtimeOnly 'org.postgresql:postgresql'
     implementation 'org.springframework.boot:spring-boot-starter-cache'
     implementation 'com.github.ben-manes.caffeine:caffeine'
     implementation 'org.springframework.boot:spring-boot-starter-security'
@@ -55,9 +58,39 @@ dependencies {
         exclude group: 'io.cucumber', module: 'cucumber-picocontainer'
     }
     testImplementation "com.decathlon.tzatziki:tzatziki-spring:${tzatzikiVersion}"
-    testImplementation "com.decathlon.tzatziki:tzatziki-spring-mongodb:${tzatzikiVersion}"
 
+    testImplementation "org.testcontainers:testcontainers-postgresql:${testcontainersVersion}"
+}
+
+// One-off copy of the former MongoDB data (docs/mongodb-import.md). It is not part of the
+// application image and can be deleted once the MongoDB database is gone.
+sourceSets {
+    mongoImport {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+    test {
+        compileClasspath += sourceSets.mongoImport.output
+        runtimeClasspath += sourceSets.mongoImport.output
+    }
+}
+
+configurations {
+    mongoImportImplementation.extendsFrom implementation
+    mongoImportRuntimeOnly.extendsFrom runtimeOnly
+}
+
+dependencies {
+    mongoImportImplementation 'org.mongodb:mongodb-driver-sync'
+    testImplementation 'org.mongodb:mongodb-driver-sync'
     testImplementation "org.testcontainers:testcontainers-mongodb:${testcontainersVersion}"
+}
+
+tasks.register('importFromMongo', JavaExec) {
+    description = 'Copies MongoDB data to PostgreSQL. Checks only, unless --args=--commit is given.'
+    group = 'application'
+    classpath = sourceSets.mongoImport.runtimeClasspath
+    mainClass = 'com.example.backendgigsapp.mongoimport.MongoImport'
 }
 
 tasks.named('test') {

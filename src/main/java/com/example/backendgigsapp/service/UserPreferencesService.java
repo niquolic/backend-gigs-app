@@ -2,8 +2,9 @@ package com.example.backendgigsapp.service;
 
 import com.example.backendgigsapp.entity.UserPreferencesEntity;
 import com.example.backendgigsapp.repository.UserPreferencesRepository;
-import org.bson.types.ObjectId;
 import org.springframework.stereotype.Service;
+
+import java.util.UUID;
 
 @Service
 public class UserPreferencesService {
@@ -17,24 +18,24 @@ public class UserPreferencesService {
         this.userPreferencesRepository = userPreferencesRepository;
     }
 
-    public UserPreferencesEntity createForUser(String userId, String language, String currency) {
+    public UserPreferencesEntity createForUser(UUID userId, String language, String currency) {
+        return userPreferencesRepository.save(preferences(userId, language, currency));
+    }
+
+    public UserPreferencesEntity getForUser(UUID userId) {
+        return userPreferencesRepository.findById(userId)
+                .orElseGet(() -> preferences(userId, null, null));
+    }
+
+    public UserPreferencesEntity updateForUser(UUID userId, String language, String currency) {
+        return userPreferencesRepository.save(preferences(userId, language, currency));
+    }
+
+    private UserPreferencesEntity preferences(UUID userId, String language, String currency) {
         UserPreferencesEntity preferences = new UserPreferencesEntity();
-        preferences.setUserId(new ObjectId(userId));
+        preferences.setUserId(userId);
         preferences.setLanguage(language != null ? language : DEFAULT_LANGUAGE);
         preferences.setCurrency(currency != null ? currency : DEFAULT_CURRENCY);
-        return userPreferencesRepository.save(preferences);
-    }
-
-    public UserPreferencesEntity getForUser(String userId) {
-        ObjectId objectId = new ObjectId(userId);
-        return userPreferencesRepository.findByUserId(objectId)
-                .orElseGet(() -> createForUser(userId, DEFAULT_LANGUAGE, DEFAULT_CURRENCY));
-    }
-
-    public UserPreferencesEntity updateForUser(String userId, String language, String currency) {
-        UserPreferencesEntity preferences = getForUser(userId);
-        preferences.setLanguage(language);
-        preferences.setCurrency(currency);
-        return userPreferencesRepository.save(preferences);
+        return preferences;
     }
 }

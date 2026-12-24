@@ -1,22 +1,28 @@
 package com.example.backendgigsapp.entity;
 
-import org.springframework.data.annotation.Id;
-import org.springframework.data.mongodb.core.index.Indexed;
-import org.springframework.data.mongodb.core.mapping.Document;
-import lombok.Data;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.Getter;
+import lombok.Setter;
 
-@Data
-@Document("users")
+import java.util.UUID;
+
+@Getter
+@Setter
+@Entity
+@Table(name = "users")
 public class UsersEntity {
 
     @Id
-    private String id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
 
-    // The unique index prevents duplicate logins even during concurrent registrations.
-    @Indexed(unique = true)
     private String login;
 
-    private String password;
-
-    // Gigs are stored in the separate "gigs" collection and linked through userId.
+    @Column(name = "password_hash")
+    private String passwordHash;
 }

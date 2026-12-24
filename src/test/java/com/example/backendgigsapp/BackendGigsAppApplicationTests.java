@@ -6,7 +6,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 @SpringBootTest
 @ActiveProfiles("test")
-class BackendGigsAppApplicationTests extends AbstractMongoIntegrationTest {
+class BackendGigsAppApplicationTests extends AbstractPostgresIntegrationTest {
 
     @Test
     void contextLoads() {

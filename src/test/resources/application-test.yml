@@ -1,0 +1,8 @@
+jwt:
+  secret: test-only-secret-key-with-at-least-32-bytes
+  expiration-ms: 900000
+
+logging:
+  level:
+    root: WARN
+    com.example.backendgigsapp: INFO

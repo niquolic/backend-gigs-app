@@ -36,12 +36,34 @@ gcloud config set project $PROJECT_ID
 | Web | `NEXT_PUBLIC_SITE_URL` | **Build** | Adresse publique du site, figée dans les pages. La changer oblige à reconstruire l'image. |
 | Web | `GIGS_API_URL` | Exécution | Adresse du backend. Sans elle, le web utilise le backend de production. |
 | Web | `PORT` | Exécution | Port d'écoute, 8080 par défaut. Fourni par Cloud Run. |
-| Back | `MONGODB_URI` | Exécution | **Secret.** Adresse de connexion MongoDB. |
+| Back | `DATABASE_URL` | Exécution | Adresse PostgreSQL sans identifiants : `jdbc:postgresql://<hôte>/<base>?sslmode=require`. Avec Neon, prendre l'adresse directe, sans `-pooler`. |
+| Back | `DATABASE_USER` | Exécution | Utilisateur PostgreSQL. |
+| Back | `DATABASE_PASSWORD` | Exécution | **Secret.** Mot de passe PostgreSQL. |
 | Back | `JWT_SECRET` | Exécution | **Secret.** Au moins 32 octets aléatoires. Le changer déconnecte tout le monde. |
-| Back | `JWT_EXPIRATION_MS` | Exécution | Durée de session. 15 minutes par défaut ; `2592000000` (30 jours) correspond au cookie du web. |
-| Back | `MONGODB_DATABASE` | Exécution | `GigsAppDB` par défaut. |
+| Back | `JWT_EXPIRATION_MS` | Exécution | Durée de session. 30 jours par défaut, comme le cookie du web. |
 
-Aucun secret ne doit entrer dans une image. `application.properties` (vrais identifiants, usage local) est exclu par `.dockerignore` : l'image du backend contient `application.properties.example`, qui lit les variables ci-dessus.
+### Environnements du backend
+
+| Profil | Fichier | Base | Secrets |
+|---|---|---|---|
+| `dev` (par défaut) | `application-dev.yml` | PostgreSQL local (`compose.yaml`) | Fichier `.env`, ignoré par Git |
+| `prod` (activé par le Dockerfile) | `application-prod.yml` | Neon | Secret Manager |
+| `test` | `application-test.yml` | PostgreSQL temporaire (Testcontainers) | Aucun vrai secret |
+
+Les réglages communs sont dans `application.yml`. Aucun secret ne doit entrer dans ces fichiers, dans Git ou dans une image : `.env*` est exclu par `.gitignore` et `.dockerignore`. En production, le backend refuse de démarrer s'il manque une valeur.
+
+Flyway crée et met à jour les tables au démarrage, à partir de `src/main/resources/db/migration`. Ne jamais modifier un fichier déjà exécuté : ajouter `V2__...sql`, `V3__...sql`, etc.
+
+### Lancer le backend en local
+
+```bash
+cd backend-gigs-app
+cp -n .env.example .env   # puis remplir JWT_SECRET
+docker compose up -d
+./gradlew bootRun
+```
+
+La base locale est vide au départ et n'a aucun lien avec la production. Pour que le web l'utilise, le lancer avec `npm run dev:web:local` depuis `gigs-app-react-native`.
 
 ## Publier sur Docker Hub et Artifact Registry
 
@@ -95,24 +117,30 @@ Déployer le backend en premier : le web utilise ses routes les plus récentes.
 
 ### Première fois : créer les secrets du backend
 
-Le backend a besoin de `MONGODB_URI` et `JWT_SECRET`. Ces commandes, à lancer depuis `backend-gigs-app`, reprennent les valeurs de `application.properties` sans les afficher :
+Le backend a besoin de `gigs-database-password` et de `gigs-jwt-secret`. Pour le mot de passe, le coller après la première commande, puis Entrée : rien ne s'affiche.
 
 ```bash
 gcloud services enable secretmanager.googleapis.com
+read -rs VALUE
+```
 
-sed -n 's/^spring.mongodb.uri=//p' src/main/resources/application.properties | tr -d '\n' | gcloud secrets create gigs-mongodb-uri --data-file=-
-sed -n 's/^jwt.secret=//p' src/main/resources/application.properties | tr -d '\n' | gcloud secrets create gigs-jwt-secret --data-file=-
+```bash
+printf '%s' "$VALUE" | gcloud secrets create gigs-database-password --data-file=-
+unset VALUE
+openssl rand -base64 48 | tr -d '\n' | gcloud secrets create gigs-jwt-secret --data-file=-
 ```
 
 Autoriser ensuite Cloud Run à les lire (compte de service par défaut du projet) :
 
 ```bash
-for SECRET in gigs-mongodb-uri gigs-jwt-secret; do
+for SECRET in gigs-database-password gigs-jwt-secret; do
   gcloud secrets add-iam-policy-binding $SECRET \
     --member="serviceAccount:513726246973-compute@developer.gserviceaccount.com" \
     --role="roles/secretmanager.secretAccessor"
 done
 ```
+
+Pour reprendre les données de l'ancienne base MongoDB, suivre [docs/mongodb-import.md](docs/mongodb-import.md) avant le déploiement.
 
 L'option `--set-secrets` du déploiement ci-dessous relie ces secrets au service. Pour changer une valeur plus tard, remplacer `create` par `versions add`, puis redéployer.
 
@@ -126,7 +154,7 @@ gcloud builds submit --tag $BACKEND_IMAGE_PATH
 cd ..
 ```
 
-**2. Déploiement sur Cloud Run**
+**2. Déploiement sur Cloud Run**, avec `DATABASE_URL` et `DATABASE_USER` définies dans le terminal
 
 ```bash
 gcloud run deploy springboot-backend \
@@ -138,18 +166,11 @@ gcloud run deploy springboot-backend \
   --memory=1Gi \
   --timeout=300 \
   --max-instances=1 \
-  --set-secrets=MONGODB_URI=gigs-mongodb-uri:latest,JWT_SECRET=gigs-jwt-secret:latest \
-  --update-env-vars=JWT_EXPIRATION_MS=2592000000
+  --set-secrets=DATABASE_PASSWORD=gigs-database-password:latest,JWT_SECRET=gigs-jwt-secret:latest \
+  --update-env-vars="^|^DATABASE_URL=$DATABASE_URL|DATABASE_USER=$DATABASE_USER"
 ```
 
 **Pourquoi `--max-instances=1`** : les concerts et les statistiques sont gardés dans un cache en mémoire, propre à chaque instance. Avec plusieurs instances, une modification ne viderait que le cache de l'instance qui la reçoit, et les autres pourraient afficher d'anciennes données pendant 30 minutes au plus. Pour monter à plusieurs instances, il faudrait un cache partagé (Redis par exemple).
-
-Le cache dépend de ces deux lignes, déjà présentes dans l'image grâce à `application.properties.example`. Si la production utilise un autre fichier de configuration, les y reporter :
-
-```properties
-spring.cache.type=caffeine
-spring.cache.caffeine.spec=maximumSize=10000,expireAfterWrite=30m
-```
 
 ### Frontend web (Next.js)
 
@@ -193,13 +214,15 @@ docker run --rm --platform linux/amd64 -p 3000:8080 \
 
 Le web répond sur http://localhost:3000 et appelle ici un backend lancé sur le Mac (port 8080). Utiliser Chrome ou Firefox : le cookie de session est `Secure` et Safari le refuse en HTTP.
 
-Pour le backend, avec `MONGODB_URI` et `JWT_SECRET` déjà définies dans le terminal :
+Pour le backend, avec la base locale de `compose.yaml` :
 
 ```bash
 cd backend-gigs-app
+docker compose up -d
 docker buildx build --builder desktop-linux --platform linux/amd64 -t gigs-app-backend:local --load .
-docker run --rm --platform linux/amd64 -p 8080:8080 \
-  -e MONGODB_URI -e JWT_SECRET -e JWT_EXPIRATION_MS=2592000000 \
+docker run --rm --platform linux/amd64 -p 8080:8080 --env-file .env \
+  -e DATABASE_URL=jdbc:postgresql://host.docker.internal:5435/gigs \
+  -e DATABASE_USER=gigs -e DATABASE_PASSWORD=gigs \
   gigs-app-backend:local
 ```
 
@@ -268,14 +291,14 @@ gcloud logging read "resource.type=cloud_run_revision AND resource.labels.servic
 
 | Secret | Variable du backend |
 |---|---|
-| `gigs-mongodb-uri` | `MONGODB_URI` |
+| `gigs-database-password` | `DATABASE_PASSWORD` |
 | `gigs-jwt-secret` | `JWT_SECRET` |
 
 Lister les secrets, puis les versions de l'un d'eux (sans afficher les valeurs) :
 
 ```bash
 gcloud secrets list
-gcloud secrets versions list gigs-mongodb-uri
+gcloud secrets versions list gigs-database-password
 ```
 
 **Changer une valeur.** Coller la nouvelle valeur après la première commande, puis Entrée : rien ne s'affiche, et elle ne reste pas dans l'historique.
@@ -285,7 +308,7 @@ read -rs VALUE
 ```
 
 ```bash
-printf '%s' "$VALUE" | gcloud secrets versions add gigs-mongodb-uri --data-file=-
+printf '%s' "$VALUE" | gcloud secrets versions add gigs-database-password --data-file=-
 unset VALUE
 ```
 
@@ -299,7 +322,7 @@ gcloud run services update springboot-backend --region=$REGION \
 Une fois le backend vérifié, désactiver l'ancienne version (réversible avec `enable`) :
 
 ```bash
-gcloud secrets versions disable <numéro> --secret=gigs-mongodb-uri
+gcloud secrets versions disable <numéro> --secret=gigs-database-password
 ```
 
 Changer `gigs-jwt-secret` déconnecte tous les utilisateurs. La commande `gcloud secrets versions access` affiche la valeur en clair : à éviter dans un terminal partagé ou enregistré.
@@ -356,7 +379,7 @@ gcloud artifacts docker images delete $REGISTRY/<image>@sha256:<empreinte>
 │    springboot-backend (Spring, 8080)   │
 └──────────────────┬─────────────────────┘
                    ▼
-                MongoDB
+          PostgreSQL (Neon)
 ```
 
 ## Configuration CORS

@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.UUID;
 
 @Component
 public class JwtService {
@@ -18,24 +19,24 @@ public class JwtService {
 
     public JwtService(
             @Value("${jwt.secret}") String jwtSecret,
-            @Value("${jwt.expirationMs:900000}") long jwtExpirationMs) {
+            @Value("${jwt.expiration-ms}") long jwtExpirationMs) {
         if (jwtSecret == null || jwtSecret.getBytes(StandardCharsets.UTF_8).length < 32) {
             throw new IllegalStateException(
                     "jwt.secret must contain at least 32 bytes of random data. " +
                     "Configure a strong secret in your secret manager.");
         }
         if (jwtExpirationMs <= 0) {
-            throw new IllegalStateException("jwt.expirationMs must be greater than zero.");
+            throw new IllegalStateException("jwt.expiration-ms must be greater than zero.");
         }
         this.signingKey = Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8));
         this.jwtExpirationMs = jwtExpirationMs;
     }
 
-    public String generateToken(String login, String userId) {
+    public String generateToken(String login, UUID userId) {
         Date now = new Date();
         return Jwts.builder()
                 .subject(login)
-                .claim("userId", userId)
+                .claim("userId", userId.toString())
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + jwtExpirationMs))
                 .signWith(signingKey)

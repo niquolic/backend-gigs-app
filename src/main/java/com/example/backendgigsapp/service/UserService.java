@@ -5,9 +5,10 @@ import com.example.backendgigsapp.repository.UserRepository;
 import com.example.backendgigsapp.request.UserRequest;
 import com.example.backendgigsapp.security.JwtService;
 import com.example.backendgigsapp.security.RevokedTokenService;
-import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.NoSuchElementException;
 
@@ -34,7 +35,7 @@ public class UserService {
         UsersEntity user = userRepo.findByLogin(request.login().trim())
                 .orElseThrow(() -> new NoSuchElementException("Invalid credentials."));
 
-        if (!passwordMatches(request.password(), user)) {
+        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             throw new NoSuchElementException("Invalid credentials.");
         }
         return jwtService.generateToken(user.getLogin(), user.getId());
@@ -44,56 +45,26 @@ public class UserService {
         revokedTokenService.revoke(token);
     }
 
-    /**
-     * Existing plaintext passwords are upgraded after a successful login.
-     * New passwords are always stored using the configured password encoder.
-     */
-    private boolean passwordMatches(String rawPassword, UsersEntity user) {
-        String stored = user.getPassword();
-        if (isBcryptHash(stored)) {
-            return passwordEncoder.matches(rawPassword, stored);
-        }
-        if (stored != null && stored.equals(rawPassword)) {
-            user.setPassword(passwordEncoder.encode(rawPassword));
-            userRepo.save(user);
-            return true;
-        }
-        return false;
-    }
-
-    private boolean isBcryptHash(String value) {
-        return value != null
-                && (value.startsWith("$2a$") || value.startsWith("$2b$") || value.startsWith("$2y$"));
-    }
-
+    @Transactional
     public void register(UserRequest request) {
         String login = request.login().trim();
         if (userRepo.findByLogin(login).isPresent()) {
-            throw new IllegalArgumentException("That login is already in use. Please choose another.");
+            throw loginInUse();
         }
 
         UsersEntity user = new UsersEntity();
         user.setLogin(login);
-        user.setPassword(passwordEncoder.encode(request.password()));
-
-        UsersEntity savedUser;
+        user.setPasswordHash(passwordEncoder.encode(request.password()));
         try {
-            savedUser = userRepo.save(user);
-        } catch (DuplicateKeyException exception) {
-            // The unique MongoDB index also protects concurrent registrations.
-            throw new IllegalArgumentException("That login is already in use. Please choose another.");
+            userRepo.saveAndFlush(user);
+        } catch (DataIntegrityViolationException exception) {
+            // The unique index also protects concurrent registrations.
+            throw loginInUse();
         }
+        userPreferencesService.createForUser(user.getId(), request.language(), request.currency());
+    }
 
-        try {
-            userPreferencesService.createForUser(
-                    savedUser.getId(),
-                    request.language(),
-                    request.currency()
-            );
-        } catch (RuntimeException exception) {
-            // Avoid leaving an account without its required preferences document.
-            userRepo.delete(savedUser);
-            throw exception;
-        }
+    private IllegalArgumentException loginInUse() {
+        return new IllegalArgumentException("That login is already in use. Please choose another.");
     }
 }

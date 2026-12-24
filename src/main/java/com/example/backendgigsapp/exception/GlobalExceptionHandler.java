@@ -2,7 +2,7 @@ package com.example.backendgigsapp.exception;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -36,9 +36,9 @@ public class GlobalExceptionHandler {
         return problem(HttpStatus.CONFLICT, "Conflict", exception.getMessage());
     }
 
-    @ExceptionHandler(DuplicateKeyException.class)
-    public ResponseEntity<ProblemDetail> handleDuplicateKey(DuplicateKeyException exception) {
-        return problem(HttpStatus.CONFLICT, "Conflict", "That login is already in use.");
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ProblemDetail> handleDataIntegrity(DataIntegrityViolationException exception) {
+        return problem(HttpStatus.CONFLICT, "Conflict", "The request conflicts with existing data.");
     }
 
     @ExceptionHandler(Exception.class)

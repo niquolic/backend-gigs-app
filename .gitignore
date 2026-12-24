@@ -38,3 +38,7 @@ out/
 
 **/application.properties
 **/flyway.toml
+
+### Local secrets ###
+.env*
+!.env.example

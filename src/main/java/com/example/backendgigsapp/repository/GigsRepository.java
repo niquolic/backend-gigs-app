@@ -1,14 +1,19 @@
 package com.example.backendgigsapp.repository;
+
 import com.example.backendgigsapp.entity.GigsEntity;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.mongodb.repository.MongoRepository;
-import org.springframework.data.mongodb.repository.Query;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
-public interface GigsRepository extends MongoRepository<GigsEntity, String> {
+/** Every read is filtered by owner, so that a gig can never be loaded for another user. */
+public interface GigsRepository extends JpaRepository<GigsEntity, UUID> {
 
-    @Query("{'userId': ?0}")
-    List<GigsEntity> findByUserIdOrderByDateDesc(String userId, Sort sort);
+    @EntityGraph(attributePaths = {"artists", "venue"})
+    List<GigsEntity> findByUserIdOrderByDateDescIdAsc(UUID userId);
+
+    @EntityGraph(attributePaths = {"artists", "venue"})
+    Optional<GigsEntity> findByIdAndUserId(UUID id, UUID userId);
 }
-

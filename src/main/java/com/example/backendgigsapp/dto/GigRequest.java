@@ -1,9 +1,11 @@
 package com.example.backendgigsapp.dto;
 
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -14,10 +16,16 @@ import java.util.List;
  */
 public record GigRequest(
         String id,
-        @NotEmpty(message = "At least one band is required") List<@NotBlank String> bands,
+        @NotEmpty(message = "At least one band is required")
+        @Size(max = 100, message = "A gig cannot have more than 100 bands")
+        List<@NotBlank @Size(max = 200, message = "A band name must not exceed 200 characters") String> bands,
         @NotNull(message = "A date is required") LocalDate date,
-        @NotBlank(message = "A city is required") String city,
-        @NotBlank(message = "A country is required") String country,
-        @NotBlank(message = "A venue is required") String venue,
-        @PositiveOrZero(message = "Price must be zero or greater") Double price
+        @NotBlank(message = "A city is required")
+        @Size(max = 200, message = "The city must not exceed 200 characters") String city,
+        @NotBlank(message = "A country is required")
+        @Size(max = 200, message = "The country must not exceed 200 characters") String country,
+        @NotBlank(message = "A venue is required")
+        @Size(max = 200, message = "The venue must not exceed 200 characters") String venue,
+        @PositiveOrZero(message = "Price must be zero or greater")
+        @DecimalMax(value = "1000000", message = "Price must not exceed 1,000,000") Double price
 ) {}

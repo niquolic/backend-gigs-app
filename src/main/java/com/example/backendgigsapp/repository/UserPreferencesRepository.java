@@ -1,11 +1,9 @@
 package com.example.backendgigsapp.repository;
 
 import com.example.backendgigsapp.entity.UserPreferencesEntity;
-import org.springframework.data.mongodb.repository.MongoRepository;
+import org.springframework.data.jpa.repository.JpaRepository;
 
-import java.util.Optional;
+import java.util.UUID;
 
-public interface UserPreferencesRepository extends MongoRepository<UserPreferencesEntity, String> {
-
-    Optional<UserPreferencesEntity> findByUserId(org.bson.types.ObjectId userId);
+public interface UserPreferencesRepository extends JpaRepository<UserPreferencesEntity, UUID> {
 }

@@ -4,14 +4,15 @@ import com.example.backendgigsapp.dto.BandStatsPageResponse;
 import com.example.backendgigsapp.dto.GigStatsResponse;
 import com.example.backendgigsapp.dto.VenueStatsPageResponse;
 import com.example.backendgigsapp.dto.YearStatsPageResponse;
-import com.example.backendgigsapp.entity.StatsCountryEntity;
+import com.example.backendgigsapp.dto.CountryStat;
 import com.example.backendgigsapp.service.StatsService;
-import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 public class StatsController {
@@ -25,31 +26,31 @@ public class StatsController {
     @GetMapping("/getStatsOfUser")
     public BandStatsPageResponse getStatsOfUser(
             @RequestParam(defaultValue = "0") int page,
-            Authentication authentication) {
-        return statsService.getStatsOfUser(authentication.getName(), page);
+            @AuthenticationPrincipal UUID userId) {
+        return statsService.getStatsOfUser(userId, page);
     }
 
     @GetMapping("/getGigStats")
-    public GigStatsResponse getGigStats(Authentication authentication) {
-        return statsService.getGigStats(authentication.getName());
+    public GigStatsResponse getGigStats(@AuthenticationPrincipal UUID userId) {
+        return statsService.getGigStats(userId);
     }
 
     @GetMapping("/getCountryStatsOfUser")
-    public List<StatsCountryEntity> getCountryStatsOfUser(Authentication authentication) {
-        return statsService.getCountryStatsOfUser(authentication.getName());
+    public List<CountryStat> getCountryStatsOfUser(@AuthenticationPrincipal UUID userId) {
+        return statsService.getCountryStatsOfUser(userId);
     }
 
     @GetMapping("/getVenueStatsOfUser")
     public VenueStatsPageResponse getVenueStatsOfUser(
             @RequestParam(defaultValue = "0") int page,
-            Authentication authentication) {
-        return statsService.getVenueStatsOfUser(authentication.getName(), page);
+            @AuthenticationPrincipal UUID userId) {
+        return statsService.getVenueStatsOfUser(userId, page);
     }
 
     @GetMapping("/getYearStatsOfUser")
     public YearStatsPageResponse getYearStatsOfUser(
             @RequestParam(defaultValue = "0") int page,
-            Authentication authentication) {
-        return statsService.getYearStatsOfUser(authentication.getName(), page);
+            @AuthenticationPrincipal UUID userId) {
+        return statsService.getYearStatsOfUser(userId, page);
     }
 }

@@ -9,6 +9,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.ObjectMapper;
 
@@ -16,6 +17,7 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -24,13 +26,15 @@ public class GigsAppSteps {
 
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
+    private final JdbcClient jdbcClient;
     private final Map<String, String> tokens = new ConcurrentHashMap<>();
     private final Map<String, String> gigIds = new ConcurrentHashMap<>();
     private final Map<String, String> ownerIds = new ConcurrentHashMap<>();
 
     private ResponseEntity<String> lastResponse;
 
-    public GigsAppSteps(@Value("${local.server.port}") int port, ObjectMapper objectMapper) {
+    public GigsAppSteps(@Value("${local.server.port}") int port, ObjectMapper objectMapper, JdbcClient jdbcClient) {
+        this.jdbcClient = jdbcClient;
         this.restClient = RestClient.builder()
                 .baseUrl("http://localhost:" + port)
                 .build();
@@ -166,6 +170,40 @@ public class GigsAppSteps {
     public void gigNoLongerExists(String owner) {
         requestMap(HttpMethod.GET, "/getGigById?id=" + gigId(owner), owner, null);
         assertEquals(404, lastResponse.getStatusCode().value(), responseBody());
+    }
+
+    @Then("no data remains for the gig created by {string}")
+    public void noDataRemainsForGig(String owner) {
+        assertEquals(0, jdbcClient.sql("""
+                        select (select count(*) from gigs where id = :id)
+                             + (select count(*) from gig_artists where gig_id = :id)
+                        """)
+                .param("id", UUID.fromString(gigId(owner)))
+                .query(Integer.class).single());
+    }
+
+    @Then("response bands are {string}")
+    public void responseBandsAre(String bands) {
+        assertEquals(List.of(bands.split(", ")), requireMapBody().get("bands"));
+    }
+
+    @When("user {string} updates their gig bands to {string}")
+    public void userUpdatesTheirGigBands(String login, String bands) {
+        Map<String, Object> body = gigPayload(gigId(login), "Le Splendid");
+        body.put("bands", List.of(bands.split(", ")));
+        requestMap(HttpMethod.POST, "/editGig", login, body);
+    }
+
+    @When("user {string} reads the gig with id {string}")
+    public void userReadsGigWithId(String login, String id) {
+        requestMap(HttpMethod.GET, "/getGigById?id=" + id, login, null);
+    }
+
+    @Then("gig stats are {int} gigs for a total price of {double}")
+    public void gigStatsAre(int gigs, double price) {
+        Map<?, ?> body = requireMapBody();
+        assertEquals(gigs, body.get("totalNumberOfGigs"));
+        assertEquals(price, ((Number) body.get("totalPrice")).doubleValue());
     }
 
     @When("an unauthenticated client requests the gigs list")

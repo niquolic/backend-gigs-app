@@ -27,3 +27,10 @@ Feature: User registration
   Scenario: Registration rejects a password that is too short
     When user "short-password" registers with password "short"
     Then response status is 400
+
+  Scenario: Logins that only differ by case are the same login
+    Given user "Case-User" is registered with password "correct-horse-123"
+    When user "case-user" registers with password "another-password-123"
+    Then response status is 409
+    When user "case-user" logs in with password "correct-horse-123"
+    Then response status is 200

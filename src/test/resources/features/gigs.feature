@@ -16,7 +16,7 @@ Feature: Gig management and ownership
     When user "gig-owner" deletes their gig
     Then response status is 204
     Then the gig created by "gig-owner" no longer exists
-    And the GigsEntity document contains nothing
+    And no data remains for the gig created by "gig-owner"
 
   Scenario: A user cannot update another user's gig
     Given user "gig-owner-a" is registered with password "correct-horse-123"
@@ -60,3 +60,21 @@ Feature: Gig management and ownership
   Scenario: The gigs endpoint requires authentication
     When an unauthenticated client requests the gigs list
     Then response status is 401
+
+  Scenario: Bands keep their order, including after an update
+    Given user "band-order" is registered with password "correct-horse-123"
+    When user "band-order" logs in with password "correct-horse-123"
+    And user "band-order" creates a gig
+    And user "band-order" updates their gig bands to "Muse, Architects, Gojira"
+    Then response status is 200
+    When user "band-order" updates their gig bands to "Gojira, Muse"
+    And user "band-order" reads their gig
+    Then response bands are "Gojira, Muse"
+    And user "band-order" has seen 2 different bands
+    And gig stats are 1 gigs for a total price of 35.0
+
+  Scenario: An ID that is not valid is answered like a missing gig
+    Given user "bad-id" is registered with password "correct-horse-123"
+    When user "bad-id" logs in with password "correct-horse-123"
+    And user "bad-id" reads the gig with id "not-an-id"
+    Then response status is 404

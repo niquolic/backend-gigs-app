@@ -1,41 +1,53 @@
 package com.example.backendgigsapp.entity;
 
-import org.springframework.data.annotation.Id;
-import org.springframework.data.mongodb.core.index.Indexed;
-import org.springframework.data.mongodb.core.mapping.Document;
-import lombok.Data;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
-import jakarta.validation.constraints.NotNull;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OrderColumn;
+import jakarta.persistence.Table;
+import lombok.Getter;
+import lombok.Setter;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
-@Data
-@Document(collection = "gigs")
+@Getter
+@Setter
+@Entity
+@Table(name = "gigs")
 public class GigsEntity {
 
     @Id
-    private String id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
 
-    // Indexed because list and statistics queries filter by this field.
-    @Indexed
-    private String userId;
+    @Column(name = "user_id", updatable = false)
+    private UUID userId;
 
-    @NotEmpty(message = "At least one band is required")
-    private List<String> bands;
+    // Artists keep the order in which the user entered them.
+    @ManyToMany
+    @JoinTable(name = "gig_artists",
+            joinColumns = @JoinColumn(name = "gig_id"),
+            inverseJoinColumns = @JoinColumn(name = "artist_id"))
+    @OrderColumn(name = "position")
+    private List<ArtistEntity> artists = new ArrayList<>();
 
-    @NotNull(message = "A date is required")
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "venue_id")
+    private VenueEntity venue;
+
+    @Column(name = "gig_date")
     private LocalDate date;
 
-    @NotBlank(message = "A city is required")
-    private String city;
-
-    @NotBlank(message = "A country is required")
-    private String country;
-
-    @NotBlank(message = "A venue is required")
-    private String venue;
-
-    private Double price;
+    private BigDecimal price;
 }

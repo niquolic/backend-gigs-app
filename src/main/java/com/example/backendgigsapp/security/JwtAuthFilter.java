@@ -13,6 +13,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.Collections;
+import java.util.UUID;
 
 /**
  * This filter validates the bearer token, verifies its signature and expiration,
@@ -42,7 +43,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             } else {
                 try {
                     Claims claims = jwtService.parseClaims(token);
-                    String userId = claims.get("userId", String.class);
+                    UUID userId = UUID.fromString(claims.get("userId", String.class));
 
                     UsernamePasswordAuthenticationToken authentication =
                             new UsernamePasswordAuthenticationToken(userId, null, Collections.emptyList());

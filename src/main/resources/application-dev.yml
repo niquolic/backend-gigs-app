@@ -1,0 +1,9 @@
+spring:
+  config:
+    # Personal values (JWT_SECRET...), ignored by Git. See .env.example.
+    import: optional:file:.env[.properties]
+  datasource:
+    # These credentials only open the local container of compose.yaml.
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5435/gigs}
+    username: ${DATABASE_USER:gigs}
+    password: ${DATABASE_PASSWORD:gigs}

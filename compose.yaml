@@ -1,0 +1,16 @@
+# Local database for development: docker compose up -d
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: gigs
+      POSTGRES_USER: gigs
+      POSTGRES_PASSWORD: gigs
+    ports:
+      # 5435 on the host avoids a conflict with a PostgreSQL already installed on the machine
+      - "127.0.0.1:5435:5432"
+    volumes:
+      - gigs-postgres:/var/lib/postgresql
+
+volumes:
+  gigs-postgres:

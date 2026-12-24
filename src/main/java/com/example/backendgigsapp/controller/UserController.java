@@ -9,13 +9,15 @@ import com.example.backendgigsapp.service.UserService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.UUID;
 
 @RestController
 public class UserController {
@@ -47,17 +49,17 @@ public class UserController {
     }
 
     @GetMapping("/user/preferences")
-    public UserPreferencesResponse getPreferences(Authentication authentication) {
-        UserPreferencesEntity preferences = userPreferencesService.getForUser(authentication.getName());
+    public UserPreferencesResponse getPreferences(@AuthenticationPrincipal UUID userId) {
+        UserPreferencesEntity preferences = userPreferencesService.getForUser(userId);
         return new UserPreferencesResponse(preferences.getLanguage(), preferences.getCurrency());
     }
 
     @PutMapping("/user/preferences")
     public UserPreferencesResponse updatePreferences(
             @Valid @RequestBody UserPreferencesRequest request,
-            Authentication authentication) {
+            @AuthenticationPrincipal UUID userId) {
         UserPreferencesEntity preferences = userPreferencesService.updateForUser(
-                authentication.getName(),
+                userId,
                 request.language(),
                 request.currency()
         );

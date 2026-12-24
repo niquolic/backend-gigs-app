@@ -1,18 +1,23 @@
 package com.example.backendgigsapp.entity;
 
-import org.bson.types.ObjectId;
-import org.springframework.data.annotation.Id;
-import org.springframework.data.mongodb.core.mapping.Document;
-import lombok.Data;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.Getter;
+import lombok.Setter;
 
-@Data
-@Document("user_preferences")
+import java.util.UUID;
+
+@Getter
+@Setter
+@Entity
+@Table(name = "user_preferences")
 public class UserPreferencesEntity {
 
     @Id
-    private String id;
-
-    private ObjectId userId;
+    @Column(name = "user_id")
+    private UUID userId;
 
     private String language;
 

@@ -1,0 +1,27 @@
+# Settings shared by every environment. No secret belongs in these files:
+#   dev  (default)  application-dev.yml, with the local PostgreSQL of compose.yaml
+#   prod            application-prod.yml, with values provided by Cloud Run and Secret Manager
+#   test            src/test/resources/application-test.yml, with a disposable PostgreSQL
+spring:
+  application:
+    name: backend-gigs-app
+  profiles:
+    default: dev
+  jpa:
+    open-in-view: false
+    hibernate:
+      # The schema belongs to Flyway (db/migration); Hibernate only checks that it matches.
+      ddl-auto: validate
+  cache:
+    type: caffeine
+    caffeine:
+      spec: maximumSize=10000,expireAfterWrite=30m
+
+jwt:
+  secret: ${JWT_SECRET}
+  # 30 days, like the session cookie of the web app.
+  expiration-ms: ${JWT_EXPIRATION_MS:2592000000}
+
+logging:
+  level:
+    root: INFO

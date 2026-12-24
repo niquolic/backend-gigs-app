@@ -1,0 +1,12 @@
+spring:
+  datasource:
+    # No default value: the application must not start with an incomplete configuration.
+    url: ${DATABASE_URL}
+    username: ${DATABASE_USER}
+    password: ${DATABASE_PASSWORD}
+    hikari:
+      maximum-pool-size: 5
+      # Neon suspends an idle database. Keeping connections alive would prevent it.
+      minimum-idle: 0
+      idle-timeout: 60000
+      keepalive-time: 0

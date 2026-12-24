@@ -2,8 +2,11 @@ package com.example.backendgigsapp;
 
 import com.example.backendgigsapp.dto.GigRequest;
 import com.example.backendgigsapp.dto.GigResponse;
+import com.example.backendgigsapp.repository.UserRepository;
+import com.example.backendgigsapp.request.UserRequest;
 import com.example.backendgigsapp.service.GigsService;
 import com.example.backendgigsapp.service.StatsService;
+import com.example.backendgigsapp.service.UserService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -11,13 +14,14 @@ import org.springframework.test.context.ActiveProfiles;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
 @ActiveProfiles("test")
-class UserCacheIntegrationTest extends AbstractMongoIntegrationTest {
+class UserCacheIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @Autowired
     private GigsService gigsService;
@@ -25,9 +29,17 @@ class UserCacheIntegrationTest extends AbstractMongoIntegrationTest {
     @Autowired
     private StatsService statsService;
 
+    @Autowired
+    private UserService userService;
+
+    @Autowired
+    private UserRepository userRepository;
+
     @Test
     void writesOnlyEvictTheEntriesOfTheirUser() {
-        List<Function<String, Object>> reads = List.of(
+        UUID userA = register("cache-a");
+        UUID userB = register("cache-b");
+        List<Function<UUID, Object>> reads = List.of(
                 gigsService::getGigsByUserId,
                 statsService::getGigStats,
                 statsService::getCountryStatsOfUser,
@@ -38,38 +50,38 @@ class UserCacheIntegrationTest extends AbstractMongoIntegrationTest {
                 user -> statsService.getYearStatsOfUser(user, 0),
                 user -> statsService.getYearStatsOfUser(user, 1)
         );
-        GigResponse gig = gigsService.addGig(gig(null, "Zenith"), "cache-a");
-        gigsService.addGig(gig(null, "Zenith"), "cache-b");
+        GigResponse gig = gigsService.addGig(gig(null, "Zenith"), userA);
+        gigsService.addGig(gig(null, "Zenith"), userB);
 
         List<Runnable> writes = List.of(
-                () -> gigsService.addGig(gig(null, "Splendid"), "cache-a"),
-                () -> gigsService.editGig(gig(gig.id(), "Aeronef"), "cache-a"),
-                () -> gigsService.deleteGig(gig.id(), "cache-a")
+                () -> gigsService.addGig(gig(null, "Splendid"), userA),
+                () -> gigsService.editGig(gig(gig.id(), "Aeronef"), userA),
+                () -> gigsService.deleteGig(gig.id(), userA)
         );
         for (Runnable write : writes) {
-            List<Object> before = readAll(reads, "cache-a");
-            List<Object> other = readAll(reads, "cache-b");
-            assertAllSame(before, readAll(reads, "cache-a"));
+            List<Object> before = readAll(reads, userA);
+            List<Object> other = readAll(reads, userB);
+            assertAllSame(before, readAll(reads, userA));
 
             write.run();
 
-            List<Object> after = readAll(reads, "cache-a");
+            List<Object> after = readAll(reads, userA);
             for (int i = 0; i < before.size(); i++) {
                 assertNotSame(before.get(i), after.get(i), "stale entry for read " + i);
             }
-            assertAllSame(other, readAll(reads, "cache-b"));
+            assertAllSame(other, readAll(reads, userB));
         }
 
         assertEquals(List.of("Splendid"),
-                gigsService.getGigsByUserId("cache-a").stream().map(GigResponse::venue).toList());
-
-        // Leave the shared test database empty for the other scenarios.
-        for (String user : List.of("cache-a", "cache-b")) {
-            gigsService.getGigsByUserId(user).forEach(g -> gigsService.deleteGig(g.id(), user));
-        }
+                gigsService.getGigsByUserId(userA).stream().map(GigResponse::venue).toList());
     }
 
-    private List<Object> readAll(List<Function<String, Object>> reads, String user) {
+    private UUID register(String login) {
+        userService.register(new UserRequest(login, "correct-horse-123", null, null));
+        return userRepository.findByLogin(login).orElseThrow().getId();
+    }
+
+    private List<Object> readAll(List<Function<UUID, Object>> reads, UUID user) {
         return reads.stream().map(read -> read.apply(user)).toList();
     }
 
