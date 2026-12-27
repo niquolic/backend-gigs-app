@@ -4,6 +4,7 @@ import com.example.backendgigsapp.dto.UserPreferencesResponse;
 import com.example.backendgigsapp.entity.UserPreferencesEntity;
 import com.example.backendgigsapp.request.UserPreferencesRequest;
 import com.example.backendgigsapp.request.UserRequest;
+import com.example.backendgigsapp.service.AccountService;
 import com.example.backendgigsapp.service.UserPreferencesService;
 import com.example.backendgigsapp.service.UserService;
 import jakarta.validation.Valid;
@@ -23,10 +24,13 @@ import java.util.UUID;
 public class UserController {
 
     private final UserService userService;
+    private final AccountService accountService;
     private final UserPreferencesService userPreferencesService;
 
-    public UserController(UserService userService, UserPreferencesService userPreferencesService) {
+    public UserController(UserService userService, AccountService accountService,
+                          UserPreferencesService userPreferencesService) {
         this.userService = userService;
+        this.accountService = accountService;
         this.userPreferencesService = userPreferencesService;
     }
 
@@ -43,7 +47,7 @@ public class UserController {
 
     @PostMapping("/register")
     public ResponseEntity<String> register(@Valid @RequestBody UserRequest userRequest) {
-        userService.register(userRequest);
+        accountService.sendConfirmationAfterRegistration(userService.register(userRequest));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body("User registered successfully. Please log in to your account.");
     }

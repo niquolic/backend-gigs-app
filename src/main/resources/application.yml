@@ -17,6 +17,23 @@ spring:
     caffeine:
       spec: maximumSize=10000,expireAfterWrite=30m
 
+  mail:
+    properties:
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+
+accounts:
+  confirmation-lifetime: 24h
+  reset-lifetime: 30m
+  # Answers "forgot password" in the same time whether the address is known or not.
+  forgot-password-duration: 2s
+  # Emails sent to one address in an hour, so that nobody can flood a mailbox.
+  max-emails-per-hour: 5
+  # Wrong passwords accepted for one login before it has to wait for the end of the window.
+  max-password-attempts: 5
+  password-attempts-window: 15m
+
 jwt:
   secret: ${JWT_SECRET}
   # 30 days, like the session cookie of the web app.

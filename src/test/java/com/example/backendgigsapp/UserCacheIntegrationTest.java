@@ -80,7 +80,7 @@ class UserCacheIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     private UUID register(String login) {
-        userService.register(new UserRequest(login, "correct-horse-123", null, null));
+        userService.register(new UserRequest(login, "correct-horse-123", null, null, null));
         return userRepository.findByLogin(login).orElseThrow().getId();
     }
 

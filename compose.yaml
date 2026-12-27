@@ -1,4 +1,4 @@
-# Local database for development: docker compose up -d
+# Local database and mailbox for development: docker compose up -d
 services:
   postgres:
     image: postgres:18-alpine
@@ -11,6 +11,13 @@ services:
       - "127.0.0.1:5435:5432"
     volumes:
       - gigs-postgres:/var/lib/postgresql
+
+  # Catches the emails sent in development: nothing leaves the machine. Inbox: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.31
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
 
 volumes:
   gigs-postgres:

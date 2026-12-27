@@ -7,3 +7,11 @@ spring:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5435/gigs}
     username: ${DATABASE_USER:gigs}
     password: ${DATABASE_PASSWORD:gigs}
+  mail:
+    # Mailpit (compose.yaml) keeps every email: read them on http://localhost:8025.
+    host: localhost
+    port: 1025
+
+accounts:
+  mail-from: Gigs <gigs@localhost>
+  web-url: ${WEB_URL:http://localhost:3000}

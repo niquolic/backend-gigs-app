@@ -14,6 +14,8 @@ import java.util.UUID;
 @Component
 public class JwtService {
 
+    private static final String SESSION_VERSION = "sessionVersion";
+
     private final SecretKey signingKey;
     private final long jwtExpirationMs;
 
@@ -32,15 +34,22 @@ public class JwtService {
         this.jwtExpirationMs = jwtExpirationMs;
     }
 
-    public String generateToken(String login, UUID userId) {
+    public String generateToken(String login, UUID userId, int sessionVersion) {
         Date now = new Date();
         return Jwts.builder()
                 .subject(login)
                 .claim("userId", userId.toString())
+                .claim(SESSION_VERSION, sessionVersion)
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + jwtExpirationMs))
                 .signWith(signingKey)
                 .compact();
+    }
+
+    /** Tokens created before session versions existed belong to version 0. */
+    public int sessionVersion(Claims claims) {
+        Integer version = claims.get(SESSION_VERSION, Integer.class);
+        return version == null ? 0 : version;
     }
 
     public Claims parseClaims(String token) {

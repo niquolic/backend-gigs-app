@@ -12,12 +12,18 @@ Requirements: Java 25 and Docker (Testcontainers starts the databases automatica
 
 Cucumber scenarios are under `src/test/resources/features`:
 - `register.feature`: registration, duplicate login, password validation and default/custom preferences.
-- `login.feature`: successful/failed login, JWT response, logout revocation and unauthenticated access.
+- `login.feature`: successful/failed login, JWT response, limited attempts, logout revocation and unauthenticated access.
 - `gigs.feature`: gig CRUD, order of the bands and ownership isolation for read/update/delete.
 - `user-preferences.feature`: preference updates and authentication requirements.
+- `email.feature`: confirmation, change and uniqueness of the email address.
+- `password-reset.feature`: single-use reset links and closing of the open sessions.
+- `account-deletion.feature`: deletion of an account and its data, without touching other users.
+- `suggestions.feature`: names shared by all users, their spelling and their order.
 - `venue-stats.feature` and `year-stats.feature`: rankings, pagination and isolation between users.
 
 `MongoImportTest` checks the one-off copy from MongoDB with a temporary MongoDB container.
+
+Emails are kept in memory by `RecordingEmailSender`: the tests never send any.
 
 The scenarios share one database, so each of them registers its own users. The GitHub Actions workflow runs the same task for pull requests targeting `master`.
 

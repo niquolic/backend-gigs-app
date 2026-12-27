@@ -8,12 +8,15 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.util.UUID;
 
 @Getter
 @Setter
 @Entity
+// Writes only what changed: two simultaneous requests must not undo each other, such as a new password.
+@DynamicUpdate
 @Table(name = "users")
 public class UsersEntity {
 
@@ -25,4 +28,14 @@ public class UsersEntity {
 
     @Column(name = "password_hash")
     private String passwordHash;
+
+    /** Confirmed address, or null. */
+    private String email;
+
+    /** Address waiting for its confirmation link to be used, or null. */
+    @Column(name = "pending_email")
+    private String pendingEmail;
+
+    @Column(name = "session_version")
+    private int sessionVersion;
 }

@@ -17,5 +17,9 @@ public record UserRequest(
         String language,
 
         @Pattern(regexp = "^[A-Z]{3}$", message = "Currency must be a three-letter uppercase code, such as EUR or USD")
-        String currency
+        String currency,
+
+        // Optional: the mobile application does not send it yet.
+        @EmailAddress
+        String email
 ) {}

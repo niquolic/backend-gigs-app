@@ -23,7 +23,38 @@ Feature: User authentication
     Then response status is 204
     When user "logout-user" requests the gigs list
     Then response status is 401
+    And the logout of "logout-user" is in the database, without its token
 
   Scenario: Protected endpoints reject requests without a token
     When an unauthenticated client requests the gigs list
     Then response status is 401
+
+  Scenario: A logout only closes its own session
+    Given user "two-devices" is registered with password "correct-horse-123"
+    And user "two-others" is registered with password "correct-horse-123"
+    When user "two-devices" logs in with password "correct-horse-123"
+    And user "two-others" logs in with password "correct-horse-123"
+    And user "two-devices" logs out
+    And user "two-others" requests the gigs list
+    Then response status is 200
+
+  Scenario: Too many wrong passwords block the login, even with the right one
+    Given user "guessed" is registered with password "correct-horse-123"
+    When user "guessed" fails to log in 5 times
+    And user "GUESSED" logs in with password "correct-horse-123"
+    Then response status is 429
+    And the error code is "TOO_MANY_ATTEMPTS"
+
+  Scenario: An unknown login is blocked like a real one
+    When user "never-registered" fails to log in 5 times
+    And user "never-registered" logs in with password "correct-horse-123"
+    Then response status is 429
+
+  Scenario: A successful login starts the count again
+    Given user "clumsy" is registered with password "correct-horse-123"
+    When user "clumsy" fails to log in 4 times
+    And user "clumsy" logs in with password "correct-horse-123"
+    Then response status is 200
+    When user "clumsy" fails to log in 4 times
+    And user "clumsy" logs in with password "correct-horse-123"
+    Then response status is 200

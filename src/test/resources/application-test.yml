@@ -6,3 +6,14 @@ logging:
   level:
     root: WARN
     com.example.backendgigsapp: INFO
+
+accounts:
+  mail-from: Gigs <gigs@localhost>
+  web-url: http://web.test
+  forgot-password-duration: 0s
+  max-emails-per-hour: 3
+
+spring:
+  mail:
+    # Never reached: the scenarios use RecordingEmailSender.
+    host: smtp.invalid

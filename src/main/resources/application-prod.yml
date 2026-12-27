@@ -10,3 +10,18 @@ spring:
       minimum-idle: 0
       idle-timeout: 60000
       keepalive-time: 0
+  mail:
+    host: ${SMTP_HOST}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USERNAME}
+    password: ${SMTP_PASSWORD}
+    properties:
+      mail.smtp.auth: true
+      # Never send a password or a link without encryption.
+      mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
+
+accounts:
+  mail-from: ${MAIL_FROM}
+  # Address of the website, used in the links sent by email.
+  web-url: ${WEB_URL}

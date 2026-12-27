@@ -35,7 +35,12 @@ public class GigsAppSteps {
 
     private ResponseEntity<String> lastResponse;
 
-    public GigsAppSteps(@Value("${local.server.port}") int port, ObjectMapper objectMapper, JdbcClient jdbcClient) {
+    private final RecordingEmailSender mailbox;
+    private String emailToken;
+
+    public GigsAppSteps(@Value("${local.server.port}") int port, ObjectMapper objectMapper, JdbcClient jdbcClient,
+                        RecordingEmailSender mailbox) {
+        this.mailbox = mailbox;
         this.jdbcClient = jdbcClient;
         this.restClient = RestClient.builder()
                 .baseUrl("http://localhost:" + port)
@@ -368,6 +373,173 @@ public class GigsAppSteps {
     @When("user {string} logs out")
     public void userLogsOut(String login) {
         requestText(HttpMethod.POST, "/logout", login, null);
+    }
+
+    @When("user {string} registers with password {string}, email {string} and language {string}")
+    public void userRegistersWithEmail(String login, String password, String email, String language) {
+        requestText(HttpMethod.POST, "/register", null,
+                Map.of("login", login, "password", password, "email", email, "language", language));
+    }
+
+    @Given("user {string} has the confirmed email {string}")
+    public void userHasConfirmedEmail(String login, String email) {
+        userRegistersWithEmail(login, "correct-horse-123", email, "fr");
+        responseStatusIs(201);
+        mailboxReceived(email, "Confirmez votre adresse email");
+        linkIsUsedToConfirm();
+        responseStatusIs(204);
+        userLogsIn(login, "correct-horse-123");
+        responseStatusIs(200);
+    }
+
+    @Then("{string} received the email {string}")
+    public void mailboxReceived(String address, String subject) {
+        var message = mailbox.last(address);
+        assertNotNull(message, "No email for " + address);
+        assertEquals(subject, message.subject());
+        var link = java.util.regex.Pattern.compile("http://web\\.test/\\S+#(\\S+)").matcher(message.text());
+        if (link.find()) {
+            emailToken = link.group(1);
+            assertTrue(message.html().contains(link.group()), "Both versions of the email need the link");
+        }
+    }
+
+    @Then("{string} received {int} emails")
+    public void mailboxCount(String address, int count) {
+        assertEquals(count, mailbox.count(address));
+    }
+
+    @When("the link is used to confirm the email")
+    public void linkIsUsedToConfirm() {
+        requestText(HttpMethod.POST, "/email/confirm", null, Map.of("token", emailToken));
+    }
+
+    @When("the link is used to choose the password {string}")
+    public void linkIsUsedToReset(String password) {
+        requestText(HttpMethod.POST, "/password/reset", null, Map.of("token", emailToken, "password", password));
+    }
+
+    @When("the link expires")
+    public void linkExpires() {
+        jdbcClient.sql("update account_tokens set expires_at = now() - interval '1 second'").update();
+    }
+
+    @When("someone forgot the password of {string}")
+    public void someoneForgotPassword(String email) {
+        requestText(HttpMethod.POST, "/password/forgot", null, Map.of("email", email));
+    }
+
+    @When("user {string} changes their email to {string} with password {string}")
+    public void userChangesEmail(String login, String email, String password) {
+        requestMap(HttpMethod.PUT, "/user/email", login, Map.of("email", email, "password", password));
+    }
+
+    @When("user {string} asks for a new confirmation email")
+    public void userAsksForConfirmation(String login) {
+        requestText(HttpMethod.POST, "/user/email/resend", login, null);
+    }
+
+    @Then("the account of {string} has email {string} and pending email {string}")
+    public void accountHasEmails(String login, String email, String pendingEmail) {
+        requestMap(HttpMethod.GET, "/user/account", login, null);
+        Map<?, ?> body = requireMapBody();
+        assertEquals(login, body.get("login"));
+        assertEquals(email, java.util.Objects.requireNonNullElse(body.get("email"), ""));
+        assertEquals(pendingEmail, java.util.Objects.requireNonNullElse(body.get("pendingEmail"), ""));
+    }
+
+    @Then("the error code is {string}")
+    public void errorCodeIs(String code) {
+        assertEquals(code, requireMapBody().get("code"));
+    }
+
+    @When("user {string} adds a gig of {string} at {string}")
+    public void userAddsGig(String login, String band, String venue) {
+        Map<String, Object> body = gigPayload(null, venue);
+        body.put("bands", List.of(band));
+        requestMap(HttpMethod.POST, "/addGigToList", login, body);
+        responseStatusIs(201);
+        gigIds.put(login, String.valueOf(requireMapBody().get("id")));
+    }
+
+    @When("user {string} corrects their gig to {string} at {string}")
+    public void userCorrectsGig(String login, String band, String venue) {
+        Map<String, Object> body = gigPayload(gigId(login), venue);
+        body.put("bands", List.of(band));
+        requestMap(HttpMethod.POST, "/editGig", login, body);
+        responseStatusIs(200);
+    }
+
+    @When("user {string} deletes their account with password {string}")
+    public void userDeletesAccount(String login, String password) {
+        ownerIds.put(login, jdbcClient.sql("select id::text from users where login = :login")
+                .param("login", login).query(String.class).single());
+        requestText(HttpMethod.POST, "/user/delete", login, Map.of("password", password));
+    }
+
+    @Then("nothing remains of user {string}")
+    public void nothingRemains(String login) {
+        for (String query : List.of("users where id", "gigs where user_id", "user_preferences where user_id",
+                "account_tokens where user_id", "revoked_tokens where user_id")) {
+            assertEquals(0, jdbcClient.sql("select count(*) from " + query + " = :id::uuid")
+                    .param("id", ownerIds.get(login)).query(Integer.class).single(), query);
+        }
+    }
+
+    @Then("artist {string} exists: {word}, venue {string} exists: {word}")
+    public void artistAndVenueExist(String artist, String artistExists, String venue, String venueExists) {
+        assertEquals(Boolean.valueOf(artistExists), jdbcClient.sql("select exists (select 1 from artists where name = :name)")
+                .param("name", artist).query(Boolean.class).single());
+        assertEquals(Boolean.valueOf(venueExists), jdbcClient.sql("select exists (select 1 from venues where name = :name)")
+                .param("name", venue).query(Boolean.class).single());
+    }
+
+    @When("user {string} searches the {word} {string}")
+    public void userSearchesSuggestions(String login, String kind, String text) {
+        requestText(HttpMethod.GET, "/suggestions/" + kind + "?q=" + text, login, null);
+    }
+
+    @When("an unauthenticated client searches the artists")
+    public void unauthenticatedClientSearches() {
+        requestText(HttpMethod.GET, "/suggestions/artists?q=architects", null, null);
+    }
+
+    @Then("the gigs list is empty")
+    public void gigsListIsEmpty() {
+        assertEquals("[]", responseBody());
+    }
+
+    @Then("the suggestions are {string}")
+    public void suggestionsAre(String expected) {
+        assertEquals(200, lastResponse.getStatusCode().value(), responseBody());
+        List<?> found = objectMapper.readValue(responseBody(), List.class);
+        assertEquals(expected, found.stream()
+                .map(item -> item instanceof Map<?, ?> venue
+                        ? venue.get("name") + ", " + venue.get("city") + ", " + venue.get("country") : (String) item)
+                .collect(java.util.stream.Collectors.joining(" | ")));
+    }
+
+    @When("user {string} fails to log in {int} times")
+    public void userFailsToLogIn(String login, int times) {
+        for (int i = 0; i < times; i++) {
+            userLogsIn(login, "incorrect-password");
+            responseStatusIs(404);
+        }
+    }
+
+    @Then("the logout of {string} is in the database, without its token")
+    public void logoutIsStored(String login) {
+        assertEquals(1, jdbcClient.sql("""
+                        select count(*) from revoked_tokens r join users u on u.id = r.user_id
+                        where u.login = :login and r.token_hash <> :token
+                        """)
+                .param("login", login).param("token", tokens.get(login)).query(Integer.class).single());
+    }
+
+    @Then("emails are stored without their token")
+    public void tokensAreHashed() {
+        assertEquals(0, jdbcClient.sql("select count(*) from account_tokens where token_hash = :token")
+                .param("token", emailToken).query(Integer.class).single());
     }
 
     private void register(String login, String password, String language, String currency) {

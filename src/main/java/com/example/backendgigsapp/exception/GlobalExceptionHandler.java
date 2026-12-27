@@ -26,6 +26,14 @@ public class GlobalExceptionHandler {
         return problem(HttpStatus.BAD_REQUEST, "Invalid request", message);
     }
 
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity<ProblemDetail> handleApiException(ApiException exception) {
+        ResponseEntity<ProblemDetail> response = problem(
+                exception.getStatus(), exception.getStatus().getReasonPhrase(), exception.getMessage());
+        response.getBody().setProperty("code", exception.getCode());
+        return response;
+    }
+
     @ExceptionHandler(java.util.NoSuchElementException.class)
     public ResponseEntity<ProblemDetail> handleNotFound(java.util.NoSuchElementException exception) {
         return problem(HttpStatus.NOT_FOUND, "Resource not found", exception.getMessage());
