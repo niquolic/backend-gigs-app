@@ -5,6 +5,11 @@ import java.util.List;
 /** Everything the other users see of a user. New fields need care: anyone can create an account. */
 public record PublicProfileResponse(
         String login,
+        /* Whether the reader is the owner. */
+        boolean own,
+        /* Whether the reader follows the owner. */
+        boolean followed,
+        long followers,
         long totalGigs,
         long totalBands,
         long gigsThisYear,

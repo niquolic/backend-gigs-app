@@ -19,6 +19,8 @@ Cucumber scenarios are under `src/test/resources/features`:
 - `email.feature`: confirmation, change and uniqueness of the email address.
 - `password-reset.feature`: single-use reset links and closing of the open sessions.
 - `public-profile.feature`: private by default, closed to strangers, what the other users see, login rules and login change.
+- `follows.feature`: search of members, follows, feed, and what a private profile hides.
+- `community.feature`: members at the same concert, pages of artists and venues, and their averages.
 - `account-deletion.feature`: deletion of an account and its data, without touching other users.
 - `suggestions.feature`: names shared by all users, their spelling and their order.
 - `venue-stats.feature` and `year-stats.feature`: rankings, pagination and isolation between users.

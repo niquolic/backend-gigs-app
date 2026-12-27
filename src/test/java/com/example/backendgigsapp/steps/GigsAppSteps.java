@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -173,6 +174,11 @@ public class GigsAppSteps {
         }
     }
 
+    @Then("the answer mentions {string}")
+    public void answerMentions(String text) {
+        assertTrue(responseBody().contains(text), text + " in " + responseBody());
+    }
+
     @Then("the first public gig has the review {string}")
     public void firstPublicGigHasReview(String review) {
         List<?> gigs = (List<?>) ((Map<?, ?>) requireMapBody().get("gigs")).get("content");
@@ -183,6 +189,161 @@ public class GigsAppSteps {
     public void publicPageIs(int count, String hasNext) {
         assertEquals(count, ((List<?>) requireMapBody().get("content")).size());
         assertEquals(Boolean.valueOf(hasNext), requireMapBody().get("hasNext"));
+    }
+
+    @When("user {string} looks for members named {string}")
+    public void userSearchesMembers(String login, String text) {
+        requestText(HttpMethod.GET, "/members?q=" + text, login, null);
+    }
+
+    @When("user {string} follows {string}")
+    public void userFollows(String login, String followed) {
+        requestText(HttpMethod.PUT, "/follows?login=" + followed, login, null);
+    }
+
+    @When("user {string} stops following {string}")
+    public void userUnfollows(String login, String followed) {
+        requestText(HttpMethod.DELETE, "/follows?login=" + followed, login, null);
+    }
+
+    @When("a stranger asks for {string}")
+    public void strangerAsksFor(String path) {
+        requestText(HttpMethod.GET, path, null, null);
+    }
+
+    @When("user {string} opens their follows")
+    public void userOpensFollows(String login) {
+        requestMap(HttpMethod.GET, "/follows", login, null);
+    }
+
+    @When("user {string} opens page {int} of their feed")
+    public void userOpensFeed(String login, int page) {
+        requestMap(HttpMethod.GET, "/feed?page=" + page, login, null);
+    }
+
+    @When("user {string} opens the upcoming gigs of their feed")
+    public void userOpensUpcomingFeed(String login) {
+        requestText(HttpMethod.GET, "/feed/upcoming", login, null);
+    }
+
+    @When("user {string} was at {string} in {string}, {int} days from now, for {string}, rated {string}")
+    public void userWasAt(String login, String venue, String city, int days, String bands, String rating) {
+        Map<String, Object> body = gigPayload(null, venue);
+        body.put("city", city);
+        body.put("date", dayFromNow(days));
+        body.put("bands", List.of(bands.split(", ")));
+        body.put("rating", rating.isEmpty() ? null : Double.valueOf(rating));
+        body.put("review", "Review of " + login);
+        requestMap(HttpMethod.POST, "/addGigToList", login, body);
+        assertTrue(lastResponse.getStatusCode().is2xxSuccessful(), responseBody());
+    }
+
+    @When("user {string} opens the concert at {string} in {string}, {int} days from now")
+    public void userOpensConcert(String login, String venue, String city, int days) {
+        requestMap(HttpMethod.GET, "/concerts?date=" + dayFromNow(days) + "&venue=" + venue + "&city=" + city, login, null);
+    }
+
+    @When("user {string} opens the artist {string}")
+    public void userOpensArtist(String login, String name) {
+        requestMap(HttpMethod.GET, "/artists?name=" + name, login, null);
+    }
+
+    @When("user {string} opens page {int} of the concerts of the artist {string}")
+    public void userOpensArtistConcerts(String login, int page, String name) {
+        requestMap(HttpMethod.GET, "/artists/concerts?page=" + page + "&name=" + name, login, null);
+    }
+
+    @When("user {string} opens the venue {string} in {string}")
+    public void userOpensVenue(String login, String name, String city) {
+        requestMap(HttpMethod.GET, "/venues?name=" + name + "&city=" + city, login, null);
+    }
+
+    @When("user {string} opens {string}")
+    public void userOpensPath(String login, String path) {
+        requestMap(HttpMethod.GET, path, login, null);
+    }
+
+    @Then("the members who were there are {string}")
+    public void attendeesAre(String logins) {
+        assertEquals(logins, logins((List<?>) requireMapBody().get("attendees")));
+    }
+
+    @Then("the concert has {string}, {int} members and an average of {string}")
+    public void concertIs(String bands, int members, String average) {
+        Map<?, ?> summary = (Map<?, ?>) requireMapBody().get("summary");
+        assertEquals(bands, String.join(", ", ((List<?>) summary.get("bands")).stream().map(String::valueOf).toList()));
+        assertEquals(members, summary.get("members"));
+        assertEquals(average.isEmpty() ? null : Double.valueOf(average), summary.get("averageRating"));
+    }
+
+    @Then("the concert has nothing to show")
+    public void concertIsEmpty() {
+        assertNull(requireMapBody().get("summary"));
+        assertEquals(List.of(), requireMapBody().get("attendees"));
+    }
+
+    @Then("the page of {string} has {int} members, {int} concerts and an average of {string}")
+    public void communityPageIs(String name, int members, int concerts, String average) {
+        Map<?, ?> stats = (Map<?, ?>) requireMapBody().get("stats");
+        assertEquals(name, requireMapBody().get("name"));
+        assertEquals(members, stats.get("members"));
+        assertEquals(concerts, stats.get("concerts"));
+        assertEquals(average.isEmpty() ? null : Double.valueOf(average), stats.get("averageRating"));
+        assertEquals(Math.min(concerts, 10),
+                ((List<?>) ((Map<?, ?>) requireMapBody().get("concerts")).get("content")).size());
+    }
+
+    @Then("the top artist is {string} with {int} concerts")
+    public void topArtistIs(String band, int count) {
+        Map<?, ?> top = (Map<?, ?>) ((List<?>) requireMapBody().get("topBands")).getFirst();
+        assertEquals(band, top.get("band"));
+        assertEquals(count, top.get("count"));
+    }
+
+    private static String dayFromNow(int days) {
+        return LocalDate.now(ZoneId.of("Europe/Paris")).plusDays(days).toString();
+    }
+
+    @Then("the members are {string}")
+    public void membersAre(String logins) {
+        assertEquals(logins, logins(objectMapper.readValue(responseBody(), List.class)));
+    }
+
+    @Then("the upcoming feed comes from {string}")
+    public void upcomingFeedComesFrom(String logins) {
+        assertEquals(logins, logins(objectMapper.readValue(responseBody(), List.class)));
+    }
+
+    @Then("the feed comes from {string}")
+    public void feedComesFrom(String logins) {
+        assertEquals(logins, logins((List<?>) requireMapBody().get("content")));
+    }
+
+    @Then("they follow {string} and are followed by {string} among {int}")
+    public void followsAre(String following, String followers, int count) {
+        assertEquals(following, logins((List<?>) requireMapBody().get("following")));
+        assertEquals(followers, logins((List<?>) requireMapBody().get("followers")));
+        assertEquals(count, requireMapBody().get("followerCount"));
+    }
+
+    @Then("the first gig of the feed is rated {string} with review {string}")
+    public void firstFeedGigIs(String rating, String review) {
+        Map<?, ?> gig = (Map<?, ?>) ((List<?>) requireMapBody().get("content")).getFirst();
+        assertEquals(Double.valueOf(rating), gig.get("rating"));
+        assertEquals(review.isEmpty() ? null : review, gig.get("review"));
+        assertEquals("Le Splendid", gig.get("venue"));
+        assertFalse(((List<?>) gig.get("bands")).isEmpty());
+    }
+
+    @Then("the profile is followed: {word}, by {int}")
+    public void profileIsFollowed(String followed, int followers) {
+        assertEquals(Boolean.valueOf(followed), requireMapBody().get("followed"));
+        assertEquals(followers, requireMapBody().get("followers"));
+    }
+
+    private static String logins(List<?> items) {
+        return items.stream().map(item -> String.valueOf(((Map<?, ?>) item).get("login")))
+                .collect(Collectors.joining(", "));
     }
 
     @Then("response status is {int}")
@@ -329,7 +490,7 @@ public class GigsAppSteps {
     @When("user {string} saves a gig {int} days from now rated {string} with review {string}")
     public void userSavesRatedGig(String login, int days, String rating, String review) {
         Map<String, Object> body = gigPayload(null, "Le Splendid");
-        body.put("date", LocalDate.now(ZoneId.of("Europe/Paris")).plusDays(days).toString());
+        body.put("date", dayFromNow(days));
         body.put("rating", rating.isEmpty() ? null : Double.valueOf(rating));
         body.put("review", review);
         requestMap(HttpMethod.POST, "/addGigToList", login, body);

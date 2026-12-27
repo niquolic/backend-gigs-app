@@ -7,8 +7,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.net.URI;
 
@@ -24,6 +26,12 @@ public class GlobalExceptionHandler {
                 .map(error -> error.getDefaultMessage())
                 .orElse("The request is invalid.");
         return problem(HttpStatus.BAD_REQUEST, "Invalid request", message);
+    }
+
+    /** A parameter of the address that is missing or malformed, such as a date. */
+    @ExceptionHandler({MissingServletRequestParameterException.class, MethodArgumentTypeMismatchException.class})
+    public ResponseEntity<ProblemDetail> handleParameter(Exception exception) {
+        return problem(HttpStatus.BAD_REQUEST, "Invalid request", "A parameter is missing or invalid.");
     }
 
     @ExceptionHandler(ApiException.class)

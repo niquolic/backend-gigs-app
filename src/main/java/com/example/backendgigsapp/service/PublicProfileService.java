@@ -6,6 +6,7 @@ import com.example.backendgigsapp.dto.PublicGig;
 import com.example.backendgigsapp.dto.PublicGigsPageResponse;
 import com.example.backendgigsapp.dto.PublicProfileResponse;
 import com.example.backendgigsapp.entity.UsersEntity;
+import com.example.backendgigsapp.repository.FollowRepository;
 import com.example.backendgigsapp.repository.UserRepository;
 import org.springframework.stereotype.Service;
 
@@ -24,21 +25,27 @@ public class PublicProfileService {
     private static final int PAGE_SIZE = 20;
 
     private final UserRepository userRepository;
+    private final FollowRepository followRepository;
     private final GigsService gigsService;
     private final StatsService statsService;
 
-    public PublicProfileService(UserRepository userRepository, GigsService gigsService, StatsService statsService) {
+    public PublicProfileService(UserRepository userRepository, FollowRepository followRepository,
+                                GigsService gigsService, StatsService statsService) {
         this.userRepository = userRepository;
+        this.followRepository = followRepository;
         this.gigsService = gigsService;
         this.statsService = statsService;
     }
 
-    public PublicProfileResponse getProfile(String login) {
+    public PublicProfileResponse getProfile(String login, UUID readerId) {
         UsersEntity user = requirePublic(login);
         UUID userId = user.getId();
         GigStatsResponse stats = statsService.getGigStats(userId);
         return new PublicProfileResponse(
                 user.getLogin(),
+                userId.equals(readerId),
+                followRepository.isFollowing(readerId, userId),
+                followRepository.countFollowers(userId),
                 stats.totalNumberOfGigs(),
                 stats.totalNumberOfBands(),
                 stats.totalNumberOfGigsThisYear(),
@@ -58,7 +65,7 @@ public class PublicProfileService {
     }
 
     /** Same answer for an unknown login and for a private profile. */
-    private UsersEntity requirePublic(String login) {
+    UsersEntity requirePublic(String login) {
         return userRepository.findByLogin(login.trim())
                 .filter(UsersEntity::isProfilePublic)
                 .orElseThrow(() -> new NoSuchElementException("Profile not found."));
