@@ -2,6 +2,7 @@ package com.example.backendgigsapp.service;
 
 import com.example.backendgigsapp.config.AccountProperties;
 import com.example.backendgigsapp.dto.AccountResponse;
+import com.example.backendgigsapp.dto.ProfileSettings;
 import com.example.backendgigsapp.email.AccountEmails;
 import com.example.backendgigsapp.email.EmailLimiter;
 import com.example.backendgigsapp.email.EmailMessage;
@@ -10,7 +11,9 @@ import com.example.backendgigsapp.entity.UsersEntity;
 import com.example.backendgigsapp.exception.ApiException;
 import com.example.backendgigsapp.repository.PopularityRepository;
 import com.example.backendgigsapp.repository.UserRepository;
+import com.example.backendgigsapp.security.LoginRules;
 import com.example.backendgigsapp.security.PasswordVerifier;
+import com.example.backendgigsapp.security.PasswordVerifier.Source;
 import com.example.backendgigsapp.service.AccountTokenService.Owner;
 import com.example.backendgigsapp.service.AccountTokenService.Purpose;
 import org.slf4j.Logger;
@@ -81,6 +84,30 @@ public class AccountService {
         if (user.getPendingEmail() != null && emailLimiter.tryAcquire(user.getPendingEmail())) {
             sendQuietly(confirmationOf(user));
         }
+    }
+
+    /** The former login becomes free, and the former address of the profile stops working. */
+    public AccountResponse changeLogin(UUID userId, String login, String password) {
+        LoginRules.requireShareable(login);
+        UsersEntity user = requireUser(userId);
+        requirePassword(user, password);
+        user.setLogin(login);
+        try {
+            return toResponse(userRepository.saveAndFlush(user));
+        } catch (DataIntegrityViolationException exception) {
+            throw UserService.loginInUse();
+        }
+    }
+
+    public AccountResponse updateProfile(UUID userId, ProfileSettings settings) {
+        UsersEntity user = requireUser(userId);
+        if (settings.isPublic()) {
+            LoginRules.requireShareable(user.getLogin());
+        }
+        user.setProfilePublic(settings.isPublic());
+        user.setProfileShowReviews(settings.showReviews());
+        user.setProfileShowUpcoming(settings.showUpcoming());
+        return toResponse(userRepository.saveAndFlush(user));
     }
 
     /** The current address stays in use until the new one is confirmed. */
@@ -154,7 +181,7 @@ public class AccountService {
             userRepository.saveAndFlush(user);
             tokenService.deleteAll(user.getId());
             // The owner of the mailbox must not stay blocked by someone else's attempts.
-            passwordVerifier.reset(user.getLogin());
+            passwordVerifier.reset(Source.stranger(user.getLogin()));
             return emails.passwordChanged(user.getEmail(), user.getLogin(), languageOf(user.getId()));
         });
         sendQuietly(notice);
@@ -219,7 +246,7 @@ public class AccountService {
     }
 
     private void requirePassword(UsersEntity user, String password) {
-        if (!passwordVerifier.matches(user.getLogin(), password, user.getPasswordHash())) {
+        if (!passwordVerifier.matches(Source.session(user.getId()), password, user.getPasswordHash())) {
             throw new ApiException(HttpStatus.FORBIDDEN, "WRONG_PASSWORD", "Wrong password.");
         }
     }
@@ -261,7 +288,9 @@ public class AccountService {
     }
 
     private static AccountResponse toResponse(UsersEntity user) {
-        return new AccountResponse(user.getLogin(), user.getEmail(), user.getPendingEmail());
+        return new AccountResponse(user.getLogin(), LoginRules.isShareable(user.getLogin()),
+                user.getEmail(), user.getPendingEmail(),
+                new ProfileSettings(user.isProfilePublic(), user.isProfileShowReviews(), user.isProfileShowUpcoming()));
     }
 
     private static void waitUntil(long start, Duration duration) {

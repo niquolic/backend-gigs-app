@@ -58,3 +58,33 @@ Feature: User authentication
     When user "clumsy" fails to log in 4 times
     And user "clumsy" logs in with password "correct-horse-123"
     Then response status is 200
+
+  Scenario: Strangers cannot block a browser where the owner has already logged in
+    Given user "famous" is registered with password "correct-horse-123"
+    And user "famous" logs in with password "correct-horse-123"
+    When user "famous" fails to log in 5 times
+    And user "famous" logs in with password "correct-horse-123"
+    Then response status is 429
+    When user "famous" logs in from their known browser with password "correct-horse-123"
+    Then response status is 200
+
+  Scenario: A known browser has a limited number of attempts too
+    Given user "stolen-laptop" is registered with password "correct-horse-123"
+    And user "stolen-laptop" logs in with password "correct-horse-123"
+    When user "stolen-laptop" fails to log in 5 times from their known browser
+    And user "stolen-laptop" logs in from their known browser with password "correct-horse-123"
+    Then response status is 429
+
+  Scenario: The browser of someone else does not help
+    Given user "victim" is registered with password "correct-horse-123"
+    And user "attacker" is registered with password "correct-horse-123"
+    And user "attacker" logs in with password "correct-horse-123"
+    When user "victim" fails to log in 5 times
+    And user "victim" logs in from the browser of "attacker" with password "correct-horse-123"
+    Then response status is 429
+
+  Scenario: The token of a browser does not open a session
+    Given user "device-only" is registered with password "correct-horse-123"
+    And user "device-only" logs in with password "correct-horse-123"
+    When the browser token of "device-only" is used as a session
+    Then response status is 401

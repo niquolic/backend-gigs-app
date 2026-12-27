@@ -1,7 +1,9 @@
 package com.example.backendgigsapp.controller;
 
 import com.example.backendgigsapp.dto.AccountResponse;
+import com.example.backendgigsapp.dto.ProfileSettings;
 import com.example.backendgigsapp.request.ChangeEmailRequest;
+import com.example.backendgigsapp.request.ChangeLoginRequest;
 import com.example.backendgigsapp.request.ConfirmEmailRequest;
 import com.example.backendgigsapp.request.DeleteAccountRequest;
 import com.example.backendgigsapp.request.ForgotPasswordRequest;
@@ -31,6 +33,21 @@ public class AccountController {
     @GetMapping("/user/account")
     public AccountResponse getAccount(@AuthenticationPrincipal UUID userId) {
         return accountService.getAccount(userId);
+    }
+
+    /** Also changes the address of the public profile. */
+    @PutMapping("/user/login")
+    public AccountResponse changeLogin(
+            @Valid @RequestBody ChangeLoginRequest request,
+            @AuthenticationPrincipal UUID userId) {
+        return accountService.changeLogin(userId, request.login().trim(), request.password());
+    }
+
+    @PutMapping("/user/profile")
+    public AccountResponse updateProfile(
+            @Valid @RequestBody ProfileSettings settings,
+            @AuthenticationPrincipal UUID userId) {
+        return accountService.updateProfile(userId, settings);
     }
 
     @PutMapping("/user/email")

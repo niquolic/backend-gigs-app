@@ -30,6 +30,7 @@ public class GigsAppSteps {
     private final ObjectMapper objectMapper;
     private final JdbcClient jdbcClient;
     private final Map<String, String> tokens = new ConcurrentHashMap<>();
+    private final Map<String, String> devices = new ConcurrentHashMap<>();
     private final Map<String, String> gigIds = new ConcurrentHashMap<>();
     private final Map<String, String> ownerIds = new ConcurrentHashMap<>();
 
@@ -69,7 +70,119 @@ public class GigsAppSteps {
         requestText(HttpMethod.POST, "/login", null, Map.of("login", login, "password", password));
         if (lastResponse.getStatusCode().is2xxSuccessful() && lastResponse.getBody() != null) {
             tokens.put(login, lastResponse.getBody());
+            String device = lastResponse.getHeaders().getFirst("X-Device-Token");
+            if (device != null) {
+                devices.put(login, device);
+            }
         }
+    }
+
+    @When("user {string} logs in from their known browser with password {string}")
+    public void userLogsInFromKnownBrowser(String login, String password) {
+        userLogsInFromBrowserOf(login, login, password);
+    }
+
+    @When("user {string} logs in from the browser of {string} with password {string}")
+    public void userLogsInFromBrowserOf(String login, String owner, String password) {
+        lastResponse = restClient.post().uri("/login")
+                .headers(headers -> headers.addAll(jsonHeaders(null)))
+                .header("X-Device-Token", devices.get(owner))
+                .body(Map.of("login", login, "password", password))
+                .exchange((request, response) -> ResponseEntity.status(response.getStatusCode()).body(
+                        new String(response.getBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)));
+    }
+
+    @When("user {string} fails to log in {int} times from their known browser")
+    public void userFailsFromKnownBrowser(String login, int times) {
+        for (int i = 0; i < times; i++) {
+            userLogsInFromKnownBrowser(login, "incorrect-password");
+            responseStatusIs(404);
+        }
+    }
+
+    @When("the browser token of {string} is used as a session")
+    public void browserTokenIsUsedAsSession(String login) {
+        tokens.put(login, devices.get(login));
+        requestText(HttpMethod.GET, "/user/account", login, null);
+    }
+
+    @When("user {string} sets their profile to {string}")
+    public void userSetsProfile(String login, String choices) {
+        List<String> chosen = List.of(choices.split(","));
+        requestMap(HttpMethod.PUT, "/user/profile", login, Map.of(
+                "isPublic", chosen.contains("public"),
+                "showReviews", chosen.contains("reviews"),
+                "showUpcoming", chosen.contains("upcoming")));
+    }
+
+    @When("user {string} changes their login to {string} with password {string}")
+    public void userChangesLogin(String login, String newLogin, String password) {
+        requestMap(HttpMethod.PUT, "/user/login", login, Map.of("login", newLogin, "password", password));
+    }
+
+    @Given("the login of {string} was {string} before the rules")
+    public void loginIsOlderThanRules(String login, String formerLogin) {
+        jdbcClient.sql("update users set login = :former where login = :login")
+                .param("former", formerLogin).param("login", login).update();
+    }
+
+    /** For a Background: the users of the former scenarios are still there. */
+    @Given("member {string} is logged in")
+    public void memberIsLoggedIn(String login) {
+        if (jdbcClient.sql("select count(*) from users where login = :login").param("login", login)
+                .query(Integer.class).single() == 0) {
+            userIsRegistered(login, "correct-horse-123");
+        }
+        userLogsIn(login, "correct-horse-123");
+    }
+
+    @When("user {string} opens the profile of {string}")
+    public void userOpensProfile(String reader, String login) {
+        requestMap(HttpMethod.GET, "/profiles?login=" + login, reader, null);
+    }
+
+    @When("user {string} asks for page {int} of the gigs of {string}")
+    public void userAsksForGigs(String reader, int page, String login) {
+        requestMap(HttpMethod.GET, "/profiles/gigs?login=" + login + "&page=" + page, reader, null);
+    }
+
+    @When("a stranger opens the profile of {string}")
+    public void strangerOpensProfile(String login) {
+        requestMap(HttpMethod.GET, "/profiles?login=" + login, null, null);
+    }
+
+    @When("a stranger asks for page {int} of the gigs of {string}")
+    public void strangerAsksForGigs(int page, String login) {
+        requestMap(HttpMethod.GET, "/profiles/gigs?login=" + login + "&page=" + page, null, null);
+    }
+
+    @Then("the profile shows {int} past gigs and {int} upcoming gigs")
+    public void profileShows(int past, int upcoming) {
+        Map<?, ?> body = requireMapBody();
+        assertEquals(past, body.get("totalGigs"));
+        assertEquals(past, ((List<?>) ((Map<?, ?>) body.get("gigs")).get("content")).size());
+        assertEquals(upcoming, ((List<?>) body.get("upcoming")).size());
+    }
+
+    /** Field names are looked for with their quotes, so that "id" does not match a longer word. */
+    @Then("the profile never mentions {string}")
+    public void profileNeverMentions(String words) {
+        for (String word : words.split(",")) {
+            String wanted = word.contains(" ") ? word : "\"" + word + "\"";
+            assertFalse(responseBody().contains(wanted), word + " in " + responseBody());
+        }
+    }
+
+    @Then("the first public gig has the review {string}")
+    public void firstPublicGigHasReview(String review) {
+        List<?> gigs = (List<?>) ((Map<?, ?>) requireMapBody().get("gigs")).get("content");
+        assertEquals(review, ((Map<?, ?>) gigs.getFirst()).get("review"));
+    }
+
+    @Then("the page has {int} gigs and more to come: {word}")
+    public void publicPageIs(int count, String hasNext) {
+        assertEquals(count, ((List<?>) requireMapBody().get("content")).size());
+        assertEquals(Boolean.valueOf(hasNext), requireMapBody().get("hasNext"));
     }
 
     @Then("response status is {int}")

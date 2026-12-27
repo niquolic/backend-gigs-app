@@ -12,12 +12,13 @@ Requirements: Java 25 and Docker (Testcontainers starts the databases automatica
 
 Cucumber scenarios are under `src/test/resources/features`:
 - `register.feature`: registration, duplicate login, password validation and default/custom preferences.
-- `login.feature`: successful/failed login, JWT response, limited attempts, logout revocation and unauthenticated access.
+- `login.feature`: successful/failed login, JWT response, limited attempts that strangers cannot use to block a known browser, logout revocation and unauthenticated access.
 - `gigs.feature`: gig CRUD, order of the bands and ownership isolation for read/update/delete.
 - `gig-import.feature`: import of many gigs at once, cancellation, and places known by the other users.
 - `user-preferences.feature`: preference updates and authentication requirements.
 - `email.feature`: confirmation, change and uniqueness of the email address.
 - `password-reset.feature`: single-use reset links and closing of the open sessions.
+- `public-profile.feature`: private by default, closed to strangers, what the other users see, login rules and login change.
 - `account-deletion.feature`: deletion of an account and its data, without touching other users.
 - `suggestions.feature`: names shared by all users, their spelling and their order.
 - `venue-stats.feature` and `year-stats.feature`: rankings, pagination and isolation between users.

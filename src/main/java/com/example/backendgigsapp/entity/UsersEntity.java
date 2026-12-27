@@ -38,4 +38,13 @@ public class UsersEntity {
 
     @Column(name = "session_version")
     private int sessionVersion;
+
+    @Column(name = "profile_public")
+    private boolean profilePublic;
+
+    @Column(name = "profile_show_reviews")
+    private boolean profileShowReviews;
+
+    @Column(name = "profile_show_upcoming")
+    private boolean profileShowUpcoming;
 }

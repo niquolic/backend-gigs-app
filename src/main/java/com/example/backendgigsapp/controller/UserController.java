@@ -23,6 +23,9 @@ import java.util.UUID;
 @RestController
 public class UserController {
 
+    /** Kept by the browser to be recognised at the next login. Optional: the mobile application does not use it. */
+    private static final String DEVICE_HEADER = "X-Device-Token";
+
     private final UserService userService;
     private final AccountService accountService;
     private final UserPreferencesService userPreferencesService;
@@ -35,8 +38,15 @@ public class UserController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<String> login(@Valid @RequestBody UserRequest userRequest) {
-        return ResponseEntity.ok(userService.login(userRequest));
+    public ResponseEntity<String> login(
+            @Valid @RequestBody UserRequest userRequest,
+            @RequestHeader(name = DEVICE_HEADER, required = false) String deviceToken) {
+        UserService.Session session = userService.login(userRequest, deviceToken);
+        ResponseEntity.BodyBuilder response = ResponseEntity.ok();
+        if (session.newDeviceToken() != null) {
+            response.header(DEVICE_HEADER, session.newDeviceToken());
+        }
+        return response.body(session.token());
     }
 
     @PostMapping("/logout")

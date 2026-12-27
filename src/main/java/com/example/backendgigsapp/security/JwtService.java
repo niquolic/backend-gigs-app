@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Date;
 import java.util.UUID;
 
@@ -15,6 +16,8 @@ import java.util.UUID;
 public class JwtService {
 
     private static final String SESSION_VERSION = "sessionVersion";
+    /** Not "userId": a device token must never be read as a session. */
+    static final String DEVICE_OF = "deviceOf";
 
     private final SecretKey signingKey;
     private final long jwtExpirationMs;
@@ -42,6 +45,18 @@ public class JwtService {
                 .claim(SESSION_VERSION, sessionVersion)
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + jwtExpirationMs))
+                .signWith(signingKey)
+                .compact();
+    }
+
+    public String generateDeviceToken(UUID userId, int sessionVersion, Duration lifetime) {
+        Date now = new Date();
+        return Jwts.builder()
+                .id(UUID.randomUUID().toString())
+                .claim(DEVICE_OF, userId.toString())
+                .claim(SESSION_VERSION, sessionVersion)
+                .issuedAt(now)
+                .expiration(new Date(now.getTime() + lifetime.toMillis()))
                 .signWith(signingKey)
                 .compact();
     }
