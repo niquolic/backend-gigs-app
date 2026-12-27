@@ -1,7 +1,10 @@
 package com.example.backendgigsapp.controller;
 
+import com.example.backendgigsapp.dto.GigImportRequest;
+import com.example.backendgigsapp.dto.GigImportResponse;
 import com.example.backendgigsapp.dto.GigRequest;
 import com.example.backendgigsapp.dto.GigResponse;
+import com.example.backendgigsapp.service.GigImportService;
 import com.example.backendgigsapp.service.GigsService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -16,9 +19,11 @@ import java.util.UUID;
 public class GigsController {
 
     private final GigsService gigsService;
+    private final GigImportService gigImportService;
 
-    public GigsController(GigsService gigsService) {
+    public GigsController(GigsService gigsService, GigImportService gigImportService) {
         this.gigsService = gigsService;
+        this.gigImportService = gigImportService;
     }
 
     @GetMapping("/getGigsByUserId")
@@ -37,6 +42,19 @@ public class GigsController {
     @DeleteMapping("/deleteGig")
     public ResponseEntity<Void> deleteGig(@RequestParam String id, @AuthenticationPrincipal UUID userId) {
         gigsService.deleteGig(id, userId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/gigs/import")
+    public GigImportResponse importGigs(
+            @Valid @RequestBody GigImportRequest request,
+            @AuthenticationPrincipal UUID userId) {
+        return gigImportService.importGigs(request, userId);
+    }
+
+    @DeleteMapping("/gigs/import")
+    public ResponseEntity<Void> cancelImport(@RequestParam UUID id, @AuthenticationPrincipal UUID userId) {
+        gigImportService.cancel(id, userId);
         return ResponseEntity.noContent().build();
     }
 

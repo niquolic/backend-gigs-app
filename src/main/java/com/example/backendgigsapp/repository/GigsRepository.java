@@ -16,4 +16,9 @@ public interface GigsRepository extends JpaRepository<GigsEntity, UUID> {
 
     @EntityGraph(attributePaths = {"artists", "venue"})
     Optional<GigsEntity> findByIdAndUserId(UUID id, UUID userId);
+
+    @EntityGraph(attributePaths = {"artists", "venue"})
+    List<GigsEntity> findByUserIdAndImportId(UUID userId, UUID importId);
+
+    int countByUserIdAndImportId(UUID userId, UUID importId);
 }

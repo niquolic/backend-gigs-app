@@ -4,12 +4,10 @@ import com.example.backendgigsapp.dto.GigRequest;
 import com.example.backendgigsapp.dto.GigResponse;
 import com.example.backendgigsapp.entity.ArtistEntity;
 import com.example.backendgigsapp.entity.GigsEntity;
-import com.example.backendgigsapp.entity.VenueEntity;
 import com.example.backendgigsapp.mapper.GigMapper;
-import com.example.backendgigsapp.repository.ArtistRepository;
 import com.example.backendgigsapp.repository.GigsRepository;
 import com.example.backendgigsapp.repository.PopularityRepository;
-import com.example.backendgigsapp.repository.VenueRepository;
+import com.example.backendgigsapp.service.GigNamesService.Names;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -23,13 +21,13 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class GigsService {
 
     private final GigsRepository gigsRepo;
-    private final ArtistRepository artistRepo;
-    private final VenueRepository venueRepo;
+    private final GigNamesService gigNamesService;
     private final PopularityRepository popularityRepo;
     private final GigMapper gigMapper;
     private final UserCacheService userCacheService;
@@ -37,12 +35,11 @@ public class GigsService {
     // let a concurrent read put the old data back.
     private final TransactionTemplate transaction;
 
-    public GigsService(GigsRepository gigsRepo, ArtistRepository artistRepo, VenueRepository venueRepo,
+    public GigsService(GigsRepository gigsRepo, GigNamesService gigNamesService,
                        PopularityRepository popularityRepo, GigMapper gigMapper, UserCacheService userCacheService,
                        TransactionTemplate transaction) {
         this.gigsRepo = gigsRepo;
-        this.artistRepo = artistRepo;
-        this.venueRepo = venueRepo;
+        this.gigNamesService = gigNamesService;
         this.popularityRepo = popularityRepo;
         this.gigMapper = gigMapper;
         this.userCacheService = userCacheService;
@@ -59,29 +56,40 @@ public class GigsService {
     }
 
     public GigResponse addGig(GigRequest request, UUID userId) {
-        GigResponse response = transaction.execute(status -> {
-            // The ID and the owner never come from the request.
-            GigsEntity gig = new GigsEntity();
-            gig.setUserId(userId);
-            apply(request, gig);
-            GigsEntity saved = gigsRepo.saveAndFlush(gig);
-            popularityRepo.refresh(artistIds(saved), List.of(saved.getVenue().getId()));
-            return gigMapper.toResponse(saved);
-        });
+        GigResponse response = transaction.execute(status ->
+                gigMapper.toResponse(create(List.of(request), userId, null).getFirst()));
         userCacheService.evictUser(userId);
         return response;
     }
 
     public void deleteGig(String id, UUID userId) {
-        transaction.executeWithoutResult(status -> {
-            GigsEntity gig = getOwnedGig(id, userId);
-            List<UUID> artistIds = artistIds(gig);
-            UUID venueId = gig.getVenue().getId();
-            gigsRepo.delete(gig);
-            gigsRepo.flush();
-            popularityRepo.refresh(artistIds, List.of(venueId));
-        });
+        transaction.executeWithoutResult(status -> delete(List.of(getOwnedGig(id, userId))));
         userCacheService.evictUser(userId);
+    }
+
+    /** To call in a transaction, then clear the cache of the user. */
+    List<GigsEntity> create(List<GigRequest> requests, UUID userId, UUID importId) {
+        Names names = gigNamesService.findOrCreate(requests);
+        List<GigsEntity> gigs = requests.stream().map(request -> {
+            // The ID and the owner never come from the request.
+            GigsEntity gig = new GigsEntity();
+            gig.setUserId(userId);
+            gig.setImportId(importId);
+            apply(request, names, gig);
+            return gig;
+        }).toList();
+        gigsRepo.saveAllAndFlush(gigs);
+        popularityRepo.refresh(artistIds(gigs), venueIds(gigs));
+        return gigs;
+    }
+
+    /** To call in a transaction, then clear the cache of the user. */
+    void delete(List<GigsEntity> gigs) {
+        Set<UUID> artistIds = artistIds(gigs);
+        Set<UUID> venueIds = venueIds(gigs);
+        gigsRepo.deleteAll(gigs);
+        gigsRepo.flush();
+        popularityRepo.refresh(artistIds, venueIds);
     }
 
     public GigResponse editGig(GigRequest request, UUID userId) {
@@ -91,12 +99,12 @@ public class GigsService {
         GigResponse response = transaction.execute(status -> {
             GigsEntity gig = getOwnedGig(request.id(), userId);
             // Names that this gig no longer uses must be counted again too.
-            Set<UUID> artistIds = new HashSet<>(artistIds(gig));
-            Set<UUID> venueIds = new HashSet<>(Set.of(gig.getVenue().getId()));
-            apply(request, gig);
+            Set<UUID> artistIds = artistIds(List.of(gig));
+            Set<UUID> venueIds = venueIds(List.of(gig));
+            apply(request, gigNamesService.findOrCreate(List.of(request)), gig);
             gigsRepo.flush();
-            artistIds.addAll(artistIds(gig));
-            venueIds.add(gig.getVenue().getId());
+            artistIds.addAll(artistIds(List.of(gig)));
+            venueIds.addAll(venueIds(List.of(gig)));
             popularityRepo.refresh(artistIds, venueIds);
             return gigMapper.toResponse(gig);
         });
@@ -104,32 +112,23 @@ public class GigsService {
         return response;
     }
 
-    private void apply(GigRequest request, GigsEntity gig) {
+    private void apply(GigRequest request, Names names, GigsEntity gig) {
         gig.setDate(request.date());
         gig.setPrice(request.price() == null ? null
                 : BigDecimal.valueOf(request.price()).setScale(2, RoundingMode.HALF_UP));
         gig.setRating(request.rating() == null ? null : BigDecimal.valueOf(request.rating()));
         gig.setReview(request.review() == null || request.review().isBlank() ? null : request.review().trim());
-        gig.setVenue(findOrCreateVenue(request.venue(), request.city(), request.country()));
-        gig.setArtists(new ArrayList<>(request.bands().stream().map(this::findOrCreateArtist).toList()));
+        gig.setVenue(names.venueOf(request));
+        gig.setArtists(new ArrayList<>(names.artistsOf(request)));
     }
 
-    private static List<UUID> artistIds(GigsEntity gig) {
-        return gig.getArtists().stream().map(ArtistEntity::getId).toList();
+    private static Set<UUID> artistIds(List<GigsEntity> gigs) {
+        return gigs.stream().flatMap(gig -> gig.getArtists().stream()).map(ArtistEntity::getId)
+                .collect(Collectors.toCollection(HashSet::new));
     }
 
-    private ArtistEntity findOrCreateArtist(String name) {
-        return artistRepo.findByName(name).orElseGet(() -> {
-            artistRepo.createIfMissing(name);
-            return artistRepo.findByName(name).orElseThrow();
-        });
-    }
-
-    private VenueEntity findOrCreateVenue(String name, String city, String country) {
-        return venueRepo.findByNameAndCityAndCountry(name, city, country).orElseGet(() -> {
-            venueRepo.createIfMissing(name, city, country);
-            return venueRepo.findByNameAndCityAndCountry(name, city, country).orElseThrow();
-        });
+    private static Set<UUID> venueIds(List<GigsEntity> gigs) {
+        return gigs.stream().map(gig -> gig.getVenue().getId()).collect(Collectors.toCollection(HashSet::new));
     }
 
     private GigsEntity getOwnedGig(String id, UUID userId) {

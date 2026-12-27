@@ -12,6 +12,10 @@ spring:
     hibernate:
       # The schema belongs to Flyway (db/migration); Hibernate only checks that it matches.
       ddl-auto: validate
+    properties:
+      # An import saves up to 2000 gigs: without batches, each row would be a round trip to the database.
+      hibernate.jdbc.batch_size: 100
+      hibernate.order_inserts: true
   cache:
     type: caffeine
     caffeine:

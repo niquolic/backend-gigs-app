@@ -14,6 +14,7 @@ Cucumber scenarios are under `src/test/resources/features`:
 - `register.feature`: registration, duplicate login, password validation and default/custom preferences.
 - `login.feature`: successful/failed login, JWT response, limited attempts, logout revocation and unauthenticated access.
 - `gigs.feature`: gig CRUD, order of the bands and ownership isolation for read/update/delete.
+- `gig-import.feature`: import of many gigs at once, cancellation, and places known by the other users.
 - `user-preferences.feature`: preference updates and authentication requirements.
 - `email.feature`: confirmation, change and uniqueness of the email address.
 - `password-reset.feature`: single-use reset links and closing of the open sessions.

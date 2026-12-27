@@ -480,7 +480,8 @@ public class GigsAppSteps {
     @Then("nothing remains of user {string}")
     public void nothingRemains(String login) {
         for (String query : List.of("users where id", "gigs where user_id", "user_preferences where user_id",
-                "account_tokens where user_id", "revoked_tokens where user_id")) {
+                "account_tokens where user_id", "revoked_tokens where user_id",
+                "gig_imports where user_id")) {
             assertEquals(0, jdbcClient.sql("select count(*) from " + query + " = :id::uuid")
                     .param("id", ownerIds.get(login)).query(Integer.class).single(), query);
         }
@@ -492,6 +493,64 @@ public class GigsAppSteps {
                 .param("name", artist).query(Boolean.class).single());
         assertEquals(Boolean.valueOf(venueExists), jdbcClient.sql("select exists (select 1 from venues where name = :name)")
                 .param("name", venue).query(Boolean.class).single());
+    }
+
+    @When("user {string} imports {int} gigs of {string} at {string} as {string}")
+    public void userImports(String login, int count, String band, String venue, String importId) {
+        importGigs(login, importId, java.util.stream.IntStream.range(0, count).mapToObj(index -> {
+            Map<String, Object> gig = gigPayload(null, venue);
+            gig.put("bands", List.of(band, "Guest " + index));
+            return gig;
+        }).toList());
+    }
+
+    @When("user {string} imports a valid gig and a gig without city as {string}")
+    public void userImportsInvalid(String login, String importId) {
+        Map<String, Object> invalid = gigPayload(null, "Somewhere");
+        invalid.put("city", "");
+        importGigs(login, importId, List.of(gigPayload(null, "Somewhere"), invalid));
+    }
+
+    private void importGigs(String login, String importId, List<Map<String, Object>> gigs) {
+        requestText(HttpMethod.POST, "/gigs/import", login, Map.of("id", importUuid(importId), "gigs", gigs));
+    }
+
+    @When("user {string} cancels the import {string}")
+    public void userCancelsImport(String login, String importId) {
+        requestText(HttpMethod.DELETE, "/gigs/import?id=" + importUuid(importId), login, null);
+    }
+
+    private static java.util.UUID importUuid(String name) {
+        return java.util.UUID.nameUUIDFromBytes(name.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @Then("the import saved {int} gigs")
+    public void importSaved(int count) {
+        assertEquals(200, lastResponse.getStatusCode().value(), responseBody());
+        assertEquals(count, requireMapBody().get("count"));
+    }
+
+    @Then("user {string} has {int} gigs")
+    public void userHasGigs(String login, int count) {
+        requestText(HttpMethod.GET, "/getGigsByUserId", login, null);
+        assertEquals(count, objectMapper.readValue(responseBody(), List.class).size());
+    }
+
+    @When("user {string} asks where the venue {string} and the city {string} are")
+    public void userAsksPlaces(String login, String venue, String city) {
+        requestText(HttpMethod.POST, "/suggestions/places", login,
+                Map.of("venues", List.of(venue), "cities", List.of(city)));
+    }
+
+    @Then("the known places are {string} and {string}")
+    public void knownPlacesAre(String venue, String country) {
+        Map<?, ?> body = requireMapBody();
+        String found = ((List<?>) body.get("venues")).stream().map(item -> (Map<?, ?>) item)
+                .map(item -> item.get("name") + ", " + item.get("city") + ", " + item.get("country"))
+                .collect(java.util.stream.Collectors.joining(" | "));
+        assertEquals(venue, found);
+        assertEquals(country, String.join(" | ", ((Map<?, ?>) body.get("countries")).values().stream()
+                .map(String::valueOf).toList()));
     }
 
     @When("user {string} searches the {word} {string}")

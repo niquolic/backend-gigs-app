@@ -1,8 +1,13 @@
 package com.example.backendgigsapp.controller;
 
+import com.example.backendgigsapp.dto.KnownPlacesRequest;
+import com.example.backendgigsapp.dto.KnownPlacesResponse;
 import com.example.backendgigsapp.dto.VenueSuggestion;
 import com.example.backendgigsapp.repository.SuggestionRepository;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -44,6 +49,13 @@ public class SuggestionsController {
     @GetMapping("/countries")
     public List<String> countries(@RequestParam String q) {
         return search(q, suggestions::findCountries);
+    }
+
+    /** Completes many places at once, for an import. */
+    @PostMapping("/places")
+    public KnownPlacesResponse places(@Valid @RequestBody KnownPlacesRequest request) {
+        return new KnownPlacesResponse(
+                suggestions.findKnownVenues(request.venues()), suggestions.findKnownCities(request.cities()));
     }
 
     private static <T> List<T> search(String q, BiFunction<String, Integer, List<T>> finder) {

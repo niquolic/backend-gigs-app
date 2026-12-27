@@ -4,7 +4,9 @@ import com.example.backendgigsapp.dto.VenueSuggestion;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Names already entered by any user. Only names used by a current gig are suggested, so a typo that was
@@ -55,6 +57,35 @@ public class SuggestionRepository {
             group by country, search_country
             """);
 
+    // A place is only known when most of its users agree: the same name can exist in several cities.
+    private static final String KNOWN_VENUES = """
+            with used as (
+                select search_name, city, country, sum(user_count) as users,
+                       sum(sum(user_count)) over (partition by search_name) as total
+                from venues
+                where user_count > 0 and city is not null and country is not null
+                  and search_name in (select search_key(name) from unnest(:names) name)
+                group by search_name, city, country
+            )
+            select asked.name, used.city, used.country
+            from unnest(:names) as asked(name) join used on used.search_name = search_key(asked.name)
+            where used.users * 2 > used.total
+            """;
+
+    private static final String KNOWN_CITIES = """
+            with used as (
+                select search_city, country, sum(user_count) as users,
+                       sum(sum(user_count)) over (partition by search_city) as total
+                from venues
+                where user_count > 0 and country is not null
+                  and search_city in (select search_key(name) from unnest(:names) name)
+                group by search_city, country
+            )
+            select asked.name, used.country
+            from unnest(:names) as asked(name) join used on used.search_city = search_key(asked.name)
+            where used.users * 2 > used.total
+            """;
+
     private final JdbcClient jdbcClient;
 
     public SuggestionRepository(JdbcClient jdbcClient) {
@@ -78,6 +109,26 @@ public class SuggestionRepository {
                 .query((row, index) -> new VenueSuggestion(
                         row.getString("name"), row.getString("city"), row.getString("country")))
                 .list();
+    }
+
+    /** City and country of the venues that are known, with the names as they were asked. */
+    public List<VenueSuggestion> findKnownVenues(List<String> names) {
+        return jdbcClient.sql(KNOWN_VENUES).param("names", names.toArray(String[]::new))
+                .query((row, index) -> new VenueSuggestion(
+                        row.getString("name"), row.getString("city"), row.getString("country")))
+                .list();
+    }
+
+    /** Country of the cities that are known, with the names as they were asked. */
+    public Map<String, String> findKnownCities(List<String> names) {
+        return jdbcClient.sql(KNOWN_CITIES).param("names", names.toArray(String[]::new))
+                .query(rows -> {
+                    Map<String, String> countries = new HashMap<>();
+                    while (rows.next()) {
+                        countries.put(rows.getString("name"), rows.getString("country"));
+                    }
+                    return countries;
+                });
     }
 
     private List<String> names(String sql, String text, int limit) {

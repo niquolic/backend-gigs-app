@@ -5,16 +5,25 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
-import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 
+/** The three arrays describe the same venues: the first name goes with the first city and country. */
 public interface VenueRepository extends JpaRepository<VenueEntity, UUID> {
 
-    Optional<VenueEntity> findByNameAndCityAndCountry(String name, String city, String country);
+    @Query(value = """
+            select v.* from venues v
+            join unnest(:names, :cities, :countries) as p(name, city, country)
+              on v.name = p.name and v.city = p.city and v.country = p.country
+            """, nativeQuery = true)
+    List<VenueEntity> findAllByPlaces(String[] names, String[] cities, String[] countries);
 
-    /** Does nothing when the venue exists, even if another request creates it at the same time. */
+    /** Skips the venues that exist, even if another request creates them at the same time. */
     @Modifying
-    @Query(value = "insert into venues (name, city, country) values (:name, :city, :country) on conflict do nothing",
-            nativeQuery = true)
-    void createIfMissing(String name, String city, String country);
+    @Query(value = """
+            insert into venues (name, city, country)
+            select p.name, p.city, p.country from unnest(:names, :cities, :countries) as p(name, city, country)
+            order by p.name, p.city, p.country on conflict do nothing
+            """, nativeQuery = true)
+    void createMissing(String[] names, String[] cities, String[] countries);
 }

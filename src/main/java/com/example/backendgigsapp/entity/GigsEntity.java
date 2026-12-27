@@ -54,4 +54,8 @@ public class GigsEntity {
     private BigDecimal rating;
 
     private String review;
+
+    /** Import that created the gig, or null when it was added by hand. */
+    @Column(name = "import_id", updatable = false)
+    private UUID importId;
 }
