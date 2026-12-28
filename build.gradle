@@ -24,7 +24,7 @@ ext {
     mapstructVersion = '1.6.3'
     stripeVersion = '35.0.0'
     tzatzikiVersion = '4.0.1'
-    cucumberVersion = '7.34.8'
+    cucumberVersion = '8.1.0'
     testcontainersVersion = '2.0.5'
 }
 
