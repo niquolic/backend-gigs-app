@@ -1,8 +1,10 @@
 package com.example.backendgigsapp.security;
 
+import com.example.backendgigsapp.config.WebProperties;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -21,9 +23,11 @@ import java.util.List;
 public class SecurityConfig {
 
     private final JwtAuthFilter jwtAuthFilter;
+    private final WebProperties properties;
 
-    public SecurityConfig(JwtAuthFilter jwtAuthFilter) {
+    public SecurityConfig(JwtAuthFilter jwtAuthFilter, WebProperties properties) {
         this.jwtAuthFilter = jwtAuthFilter;
+        this.properties = properties;
     }
 
     @Bean
@@ -41,8 +45,9 @@ public class SecurityConfig {
             .logout(logout -> logout.disable())
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/login", "/register", "/email/confirm", "/password/forgot", "/password/reset")
-                    .permitAll()
+                .requestMatchers(PublicRequestFilter.VISITOR_ROUTES.toArray(String[]::new)).permitAll()
+                // Stripe signs its messages: StripeWebhookController checks them.
+                .requestMatchers(HttpMethod.POST, PublicRequestFilter.STRIPE_ROUTE).permitAll()
                 .anyRequest().authenticated()
             )
             .exceptionHandling(ex -> ex.authenticationEntryPoint(
@@ -57,13 +62,7 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        // These origins are used by browser-based development clients only.
-        configuration.setAllowedOrigins(List.of(
-            "https://angular-frontend-513726246973.europe-west1.run.app",
-            "http://localhost:4200",
-            "http://localhost:8081",
-            "http://localhost:19006"
-        ));
+        configuration.setAllowedOrigins(properties.corsOrigins());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
 

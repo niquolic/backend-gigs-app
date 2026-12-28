@@ -689,6 +689,10 @@ public class GigsAppSteps {
         }
     }
 
+    void lastEmailMentions(String address, String text) {
+        assertTrue(mailbox.last(address).text().contains(text), text + " in " + mailbox.last(address).text());
+    }
+
     @Then("{string} received {int} emails")
     public void mailboxCount(String address, int count) {
         assertEquals(count, mailbox.count(address));
@@ -821,6 +825,13 @@ public class GigsAppSteps {
         assertEquals(count, objectMapper.readValue(responseBody(), List.class).size());
     }
 
+    @Then("the export of {string} holds {int} gigs")
+    public void exportHolds(String login, int count) {
+        requestText(HttpMethod.GET, "/gigs/export", login, null);
+        assertEquals(200, lastResponse.getStatusCode().value(), responseBody());
+        assertEquals(count, objectMapper.readValue(responseBody(), List.class).size());
+    }
+
     @When("user {string} asks where the venue {string} and the city {string} are")
     public void userAsksPlaces(String login, String venue, String city) {
         requestText(HttpMethod.POST, "/suggestions/places", login,
@@ -899,12 +910,17 @@ public class GigsAppSteps {
         requestText(HttpMethod.POST, "/register", null, body);
     }
 
-    private void requestMap(HttpMethod method, String path, String login, Map<String, ?> body) {
+    void requestMap(HttpMethod method, String path, String login, Map<String, ?> body) {
         request(method, path, login, body);
     }
 
-    private void requestText(HttpMethod method, String path, String login, Object body) {
+    void requestText(HttpMethod method, String path, String login, Object body) {
         request(method, path, login, body);
+    }
+
+    /** Answer to a request that this class could not send. */
+    void receive(java.net.http.HttpResponse<String> response) {
+        lastResponse = ResponseEntity.status(response.statusCode()).body(response.body());
     }
 
     private void request(HttpMethod method, String path, String login, Object body) {
@@ -956,7 +972,7 @@ public class GigsAppSteps {
         return id;
     }
 
-    private Map requireMapBody() {
+    Map requireMapBody() {
         assertNotNull(lastResponse);
         assertNotNull(lastResponse.getBody(), responseBody());
         try {
@@ -966,7 +982,7 @@ public class GigsAppSteps {
         }
     }
 
-    private String responseBody() {
+    String responseBody() {
         return lastResponse == null ? null : lastResponse.getBody();
     }
 }

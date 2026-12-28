@@ -31,7 +31,7 @@ public class EmailTemplate {
             <div style="display:none;max-height:0;overflow:hidden">{preview}</div>
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9"><tr><td align="center" style="padding:32px 16px">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-family:Arial,Helvetica,sans-serif;max-width:600px;text-align:left">
-                <tr><td style="background:#0b1120;border-radius:12px 12px 0 0;color:#ffffff;font-size:22px;font-weight:bold;padding:24px 32px">&#9835;&nbsp;gigs</td></tr>
+                <tr><td style="background:#0b1120;border-radius:12px 12px 0 0;color:#ffffff;font-size:22px;font-weight:bold;padding:24px 32px">&#9835;&nbsp;showmory</td></tr>
                 <tr><td style="background:#ffffff;border-radius:0 0 12px 12px;color:#334155;font-size:16px;line-height:26px;padding:32px">
                   <h1 style="color:#0f172a;font-size:24px;line-height:32px;margin:0 0 24px">{subject}</h1>
                   <p style="margin:0 0 16px">{greeting}</p>

@@ -16,10 +16,13 @@ import java.util.UUID;
 public class PasswordVerifier extends RateLimiter {
 
     private final PasswordEncoder passwordEncoder;
+    /** Compared when the login is unknown: an answer that comes sooner would tell it. */
+    private final String unknownHash;
 
     public PasswordVerifier(PasswordEncoder passwordEncoder, AccountProperties properties) {
         super(properties.maxPasswordAttempts(), properties.passwordAttemptsWindow());
         this.passwordEncoder = passwordEncoder;
+        this.unknownHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
     /** Who types the password. Each source has its own count, so that strangers cannot block the owner. */
@@ -47,7 +50,8 @@ public class PasswordVerifier extends RateLimiter {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS",
                     "Too many attempts. Try again later or reset your password.");
         }
-        if (passwordHash == null || !passwordEncoder.matches(password, passwordHash)) {
+        boolean matches = passwordEncoder.matches(password, passwordHash == null ? unknownHash : passwordHash);
+        if (passwordHash == null || !matches) {
             return false;
         }
         reset(source);

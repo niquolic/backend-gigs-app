@@ -54,7 +54,7 @@ public class AccountEmails {
         return properties.webUrl().replaceAll("/+$", "") + path + "?lang=" + locale.getLanguage() + "#" + token;
     }
 
-    private static Locale localeOf(String language) {
+    static Locale localeOf(String language) {
         return language != null && language.startsWith("fr") ? Locale.FRENCH : Locale.ENGLISH;
     }
 }

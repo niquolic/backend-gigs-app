@@ -1,4 +1,4 @@
-# Guide de Déploiement - Gigs App
+# Guide de Déploiement - Showmory
 
 Ce guide couvre les deux images du projet :
 
@@ -29,12 +29,24 @@ gcloud config set project $PROJECT_ID
 
 `WEB_URL` est l'adresse que Cloud Run donnera au service `gigs-web` (`https://<service>-<numéro du projet>.<région>.run.app`). Elle est donc connue avant le premier déploiement.
 
+### Utiliser son propre domaine
+
+L'adresse du site n'est écrite nulle part dans le code. Pour passer à un domaine comme `https://showmory.com` :
+
+1. Relier le domaine au service `gigs-web` et attendre que `https://` réponde.
+2. Mettre cette adresse dans `WEB_URL`, sans `/` à la fin.
+3. Reconstruire et redéployer le web : l'adresse est figée dans les pages, le plan du site et les images de partage.
+4. Redéployer le backend, qui l'utilise dans les emails et au retour du paiement.
+
+Un seul domaine doit servir le site. Les autres (`www`, `.fr`, `.app`) doivent rediriger vers lui, avec une redirection permanente (301).
+
 ## Configuration des services
 
 | Service | Variable | Moment | Rôle |
 |---|---|---|---|
 | Web | `NEXT_PUBLIC_SITE_URL` | **Build** | Adresse publique du site, figée dans les pages. La changer oblige à reconstruire l'image. |
 | Web | `GIGS_API_URL` | Exécution | Adresse du backend. Sans elle, le web utilise le backend de production. |
+| Web | `PROXY_SECRET` | Exécution | **Secret.** Le même que celui du backend. Lui permet de limiter les demandes par visiteur. |
 | Web | `PORT` | Exécution | Port d'écoute, 8080 par défaut. Fourni par Cloud Run. |
 | Back | `DATABASE_URL` | Exécution | Adresse PostgreSQL sans identifiants : `jdbc:postgresql://<hôte>/<base>?sslmode=require`. Avec Neon, prendre l'adresse directe, sans `-pooler`. |
 | Back | `DATABASE_USER` | Exécution | Utilisateur PostgreSQL. |
@@ -45,7 +57,10 @@ gcloud config set project $PROJECT_ID
 | Back | `SMTP_USERNAME` | Exécution | Identifiant SMTP. |
 | Back | `SMTP_PASSWORD` | Exécution | **Secret.** Clé SMTP. |
 | Back | `MAIL_FROM` | Exécution | Adresse d'expédition, validée chez le fournisseur. |
-| Back | `WEB_URL` | Exécution | Adresse du web, utilisée dans les liens des emails. |
+| Back | `WEB_URL` | Exécution | Adresse du web, utilisée dans les liens des emails et au retour du paiement. |
+| Back | `PROXY_SECRET` | Exécution | **Secret.** Au moins 32 octets aléatoires. Sans lui, les connexions et les inscriptions ne sont pas limitées par visiteur. |
+| Back | `STRIPE_SECRET_KEY` | Exécution | **Secret.** Clé Stripe. Facultative : sans elle, l'abonnement n'est pas proposé. |
+| Back | `STRIPE_WEBHOOK_SECRET` | Exécution | **Secret.** Vérifie que les messages reçus viennent de Stripe. |
 
 ### Environnements du backend
 
@@ -59,6 +74,21 @@ Les réglages communs sont dans `application.yml`. Aucun secret ne doit entrer d
 
 Flyway crée et met à jour les tables au démarrage, à partir de `src/main/resources/db/migration`. Ne jamais modifier un fichier déjà exécuté : ajouter `V2__...sql`, `V3__...sql`, etc.
 
+### Limiter les demandes par visiteur
+
+Le backend limite déjà les mots de passe faux par identifiant et les emails par adresse. Pour arrêter aussi quelqu'un qui change d'identifiant à chaque essai, il doit connaître l'adresse de chaque visiteur, que seul le web voit. Un secret commun lui prouve que l'adresse vient bien du web. **À faire une fois les deux nouvelles versions en ligne, le web en premier** : dans l'autre ordre, tous les visiteurs du web seraient comptés ensemble.
+
+```bash
+openssl rand -base64 48 | tr -d '\n' | gcloud secrets create gigs-proxy-secret --data-file=-
+gcloud secrets add-iam-policy-binding gigs-proxy-secret \
+  --member="serviceAccount:513726246973-compute@developer.gserviceaccount.com" \
+  --role="roles/secretmanager.secretAccessor"
+gcloud run services update gigs-web --region=$REGION --update-secrets=PROXY_SECRET=gigs-proxy-secret:latest
+gcloud run services update springboot-backend --region=$REGION --update-secrets=PROXY_SECRET=gigs-proxy-secret:latest
+```
+
+La limite est de 30 demandes par quart d'heure et par route, réglable dans `application.yml`. Elle n'est pas active en local.
+
 ### Lancer le backend en local
 
 ```bash
@@ -71,6 +101,8 @@ docker compose up -d
 Les emails ne partent jamais en local : ils arrivent dans une fausse boîte mail, sur http://localhost:8025.
 
 La base locale est vide au départ et n'a aucun lien avec la production. Pour que le web l'utilise, le lancer avec `npm run dev:web:local` depuis `gigs-app-react-native`.
+
+Pour essayer l'abonnement, suivre [docs/stripe.md](docs/stripe.md).
 
 ## Publier sur Docker Hub et Artifact Registry
 
@@ -161,6 +193,8 @@ done
 Pour reprendre les données de l'ancienne base MongoDB, suivre [docs/mongodb-import.md](docs/mongodb-import.md) avant le déploiement.
 
 L'option `--set-secrets` du déploiement ci-dessous relie ces secrets au service. Pour changer une valeur plus tard, remplacer `create` par `versions add`, puis redéployer.
+
+Pour l'abonnement, les secrets de Stripe s'ajoutent après le déploiement : voir [docs/stripe.md](docs/stripe.md). Un déploiement complet avec `--set-secrets` remplace toute la liste : y ajouter alors `STRIPE_SECRET_KEY=gigs-stripe-secret-key:latest,STRIPE_WEBHOOK_SECRET=gigs-stripe-webhook-secret:latest`.
 
 ### Backend (Spring Boot)
 
@@ -313,6 +347,9 @@ gcloud logging read "resource.type=cloud_run_revision AND resource.labels.servic
 | `gigs-database-password` | `DATABASE_PASSWORD` |
 | `gigs-smtp-password` | `SMTP_PASSWORD` |
 | `gigs-jwt-secret` | `JWT_SECRET` |
+| `gigs-proxy-secret` | `PROXY_SECRET`, aussi sur le web |
+| `gigs-stripe-secret-key` | `STRIPE_SECRET_KEY` |
+| `gigs-stripe-webhook-secret` | `STRIPE_WEBHOOK_SECRET` |
 
 Lister les secrets, puis les versions de l'un d'eux (sans afficher les valeurs) :
 

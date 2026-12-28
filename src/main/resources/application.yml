@@ -43,6 +43,24 @@ jwt:
   # 30 days, like the session cookie of the web app.
   expiration-ms: ${JWT_EXPIRATION_MS:2592000000}
 
+# Subscription. Without a key, nothing can be bought and the rest of the application works: see docs/stripe.md.
+billing:
+  secret-key: ${STRIPE_SECRET_KEY:}
+  webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
+  api-base: https://api.stripe.com
+
+# Access to the API.
+web:
+  # Other sites that can call it from a browser: none. The website uses its own server.
+  cors-origins: []
+  # Same value on the server of the website, which then tells the address of each visitor. See README.md.
+  proxy-secret: ${PROXY_SECRET:}
+  # For each route open to strangers (login, registration...), from one address. A whole household can share one.
+  max-public-requests: 30
+  public-requests-window: 15m
+  # Enough for the largest message of Stripe.
+  max-public-body: 1MB
+
 logging:
   level:
     root: INFO

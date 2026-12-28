@@ -13,5 +13,9 @@ spring:
     port: 1025
 
 accounts:
-  mail-from: Gigs <gigs@localhost>
+  mail-from: Showmory <showmory@localhost>
   web-url: ${WEB_URL:http://localhost:3000}
+
+web:
+  # Expo in a browser, for the mobile application.
+  cors-origins: http://localhost:8081,http://localhost:19006

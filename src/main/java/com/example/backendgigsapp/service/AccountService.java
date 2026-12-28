@@ -16,12 +16,9 @@ import com.example.backendgigsapp.security.PasswordVerifier;
 import com.example.backendgigsapp.security.PasswordVerifier.Source;
 import com.example.backendgigsapp.service.AccountTokenService.Owner;
 import com.example.backendgigsapp.service.AccountTokenService.Purpose;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.mail.MailException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -38,10 +35,9 @@ import java.util.UUID;
 @Service
 public class AccountService {
 
-    private static final Logger logger = LoggerFactory.getLogger(AccountService.class);
-
     private final UserRepository userRepository;
     private final PopularityRepository popularityRepository;
+    private final SubscriptionService subscriptionService;
     private final UserPreferencesService preferencesService;
     private final UserCacheService userCacheService;
     private final AccountTokenService tokenService;
@@ -55,6 +51,7 @@ public class AccountService {
     private final AccountProperties properties;
 
     public AccountService(UserRepository userRepository, PopularityRepository popularityRepository,
+                          SubscriptionService subscriptionService,
                           UserPreferencesService preferencesService,
                           UserCacheService userCacheService, AccountTokenService tokenService,
                           AccountEmails emails, EmailSender emailSender, EmailLimiter emailLimiter,
@@ -62,6 +59,7 @@ public class AccountService {
                           TransactionTemplate transaction, AccountProperties properties) {
         this.userRepository = userRepository;
         this.popularityRepository = popularityRepository;
+        this.subscriptionService = subscriptionService;
         this.preferencesService = preferencesService;
         this.userCacheService = userCacheService;
         this.tokenService = tokenService;
@@ -194,6 +192,8 @@ public class AccountService {
         EmailMessage notice = user.getEmail() == null ? null
                 : emails.accountDeleted(user.getEmail(), user.getLogin(), languageOf(userId));
 
+        // First, and it stops everything if it fails: nobody must keep paying for an account that is gone.
+        subscriptionService.endForDeletedAccount(userId);
         transaction.executeWithoutResult(status -> {
             List<UUID> artistIds = jdbcClient.sql("""
                             select distinct ga.artist_id from gig_artists ga join gigs g on g.id = ga.gig_id
@@ -259,28 +259,15 @@ public class AccountService {
     }
 
     private void send(EmailMessage message) {
-        try {
-            emailSender.send(message);
-        } catch (MailException exception) {
-            logFailure(message, exception);
+        if (!emailSender.trySend(message)) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "EMAIL_NOT_SENT", "The email could not be sent.");
         }
     }
 
     private void sendQuietly(EmailMessage message) {
-        if (message == null) {
-            return;
+        if (message != null) {
+            emailSender.trySend(message);
         }
-        try {
-            emailSender.send(message);
-        } catch (MailException exception) {
-            logFailure(message, exception);
-        }
-    }
-
-    // Neither the address nor the link goes to the logs; provider messages can repeat the address.
-    private void logFailure(EmailMessage message, MailException exception) {
-        logger.error("Email not sent: \"{}\" ({})", message.subject(), exception.getClass().getSimpleName());
     }
 
     private String languageOf(UUID userId) {

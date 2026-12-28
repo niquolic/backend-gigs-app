@@ -13,7 +13,7 @@ Feature: Account deletion
     And nothing remains of user "leaver"
     And artist "Shared Band" exists: true, venue "Shared Hall" exists: true
     And artist "Private Band" exists: false, venue "Private Hall" exists: false
-    And "leaver@mail.test" received the email "Votre compte Gigs a été supprimé"
+    And "leaver@mail.test" received the email "Votre compte Showmory a été supprimé"
     When user "leaver" requests the gigs list
     Then response status is 401
     When user "leaver" logs in with password "correct-horse-123"

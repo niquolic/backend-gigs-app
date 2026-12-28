@@ -27,7 +27,7 @@ public class StatsService {
     private static final ZoneId ZONE = ZoneId.of("Europe/Paris");
 
     // The day is part of the key: an upcoming gig enters the statistics when its day comes.
-    private static final String DAY_KEY =
+    static final String DAY_KEY =
             "#p0 + ':' + T(com.example.backendgigsapp.service.StatsService).today()";
 
     private static final int BAND_PAGE_SIZE = 5;

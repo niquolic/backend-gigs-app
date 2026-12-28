@@ -8,7 +8,7 @@ logging:
     com.example.backendgigsapp: INFO
 
 accounts:
-  mail-from: Gigs <gigs@localhost>
+  mail-from: Showmory <showmory@localhost>
   web-url: http://web.test
   forgot-password-duration: 0s
   max-emails-per-hour: 3
@@ -17,3 +17,14 @@ spring:
   mail:
     # Never reached: the scenarios use RecordingEmailSender.
     host: smtp.invalid
+
+billing:
+  # Not a real key: the scenarios replace the address with the one of FakeStripe.
+  secret-key: test-only-stripe-key
+  webhook-secret: test-only-webhook-secret
+  api-base: http://stripe.invalid
+
+web:
+  proxy-secret: test-only-proxy-secret
+  # The scenarios all come from the same address.
+  max-public-requests: 100000

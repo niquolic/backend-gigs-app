@@ -6,6 +6,7 @@ import com.example.backendgigsapp.dto.GigRequest;
 import com.example.backendgigsapp.dto.GigResponse;
 import com.example.backendgigsapp.service.GigImportService;
 import com.example.backendgigsapp.service.GigsService;
+import com.example.backendgigsapp.service.SubscriptionService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -20,10 +21,13 @@ public class GigsController {
 
     private final GigsService gigsService;
     private final GigImportService gigImportService;
+    private final SubscriptionService subscriptionService;
 
-    public GigsController(GigsService gigsService, GigImportService gigImportService) {
+    public GigsController(GigsService gigsService, GigImportService gigImportService,
+                          SubscriptionService subscriptionService) {
         this.gigsService = gigsService;
         this.gigImportService = gigImportService;
+        this.subscriptionService = subscriptionService;
     }
 
     @GetMapping("/getGigsByUserId")
@@ -43,6 +47,13 @@ public class GigsController {
     public ResponseEntity<Void> deleteGig(@RequestParam String id, @AuthenticationPrincipal UUID userId) {
         gigsService.deleteGig(id, userId);
         return ResponseEntity.noContent().build();
+    }
+
+    /** Every gig, for the workbook of a subscriber. The others can ask for a copy of their data by email. */
+    @GetMapping("/gigs/export")
+    public List<GigResponse> exportGigs(@AuthenticationPrincipal UUID userId) {
+        subscriptionService.requirePremium(userId);
+        return gigsService.getGigsByUserId(userId);
     }
 
     @PostMapping("/gigs/import")

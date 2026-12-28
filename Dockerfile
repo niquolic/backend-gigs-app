@@ -8,6 +8,8 @@ RUN ./gradlew bootJar -x test --no-daemon
 FROM eclipse-temurin:25-jre
 WORKDIR /app
 COPY --from=builder /app/build/libs/*.jar app.jar
+# Not root: a fault in the application must not give the rights on the whole container.
+USER 10001:10001
 EXPOSE 8080
 # The production profile requires its values at runtime: see README.md.
 ENV SPRING_PROFILES_ACTIVE=prod
