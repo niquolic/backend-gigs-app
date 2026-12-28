@@ -8,30 +8,18 @@
 
 | Quand | Quoi |
 |---|---|
-| Aujourd'hui | 1. Mot de passe MongoDB · 12. Vérifications automatiques · Domaines et INPI **[front]** |
-| Avant de déployer | 2. Sauvegarde · 3. Supprimer MongoDB · 4. Emails · Email de contact **[front]** |
-| Mise en ligne | 5. Déployer · 6. Limite par visiteur · Vérifications et Google **[front]** |
-| Bêta gratuite | 7. Sauvegarde automatique · Testeurs **[front]** |
-| Avant le premier vrai paiement | 8. Tester Stripe · Statut, TVA, textes relus **[front]** · 9. Stripe en réel |
-| Plus tard | 10. OVH · 11. Rangement |
+| Aujourd'hui | 1. Sauvegarde · 11. Vérifications au vert · Domaines et INPI **[front]** |
+| Avant de déployer | 2. Reste de MongoDB · 3. Emails · Email de contact **[front]** |
+| Mise en ligne | 4. Déployer · 5. Limite par visiteur · Vérifications et Google **[front]** |
+| Bêta gratuite | 6. Sauvegarde automatique · Testeurs **[front]** |
+| Avant le premier vrai paiement | 7. Tester Stripe · Statut, textes relus **[front]** · 8. Stripe en réel |
+| Plus tard | 9. OVH · 10. Rangement |
 
 Les commandes utilisent les variables du [README](README.md), partie « Variables ». Ne colle jamais un mot de passe ou une clé dans ce fichier, dans Git ou dans un chat.
 
-## 1. Changer le mot de passe MongoDB (urgent)
+## 1. Sauvegarder la base (urgent)
 
-Le mot de passe de ta base MongoDB est écrit en clair dans l'historique Git, de 2023 à octobre 2026, et cet historique est sur GitHub. C'est toujours celui de ton fichier local `.env.mongo`. Le retirer du code n'a rien effacé : seul un changement le rend inutile.
-
-- [ ] Sur [MongoDB Atlas](https://cloud.mongodb.com), ouvrir **Database Access**, puis **Edit** sur l'utilisateur, et générer un nouveau mot de passe. Le site n'est pas touché : il n'utilise plus MongoDB.
-- [ ] Si ce mot de passe sert ailleurs, le changer là-bas aussi.
-- [ ] Sur GitHub, vérifier dans **Settings > General** si `backend-gigs-app` est privé. S'il est public, considérer que le mot de passe a été lu.
-
-Une ancienne clé de session est aussi dans l'historique. Il n'y a rien à faire pour elle : elle est trop courte, et le serveur refuse de démarrer avec une clé de cette taille.
-
-Conséquence : les très anciennes versions du serveur sur Cloud Run, qui lisaient MongoDB, ne pourront plus servir de secours.
-
-## 2. Sauvegarder la base avant tout déploiement
-
-Le prochain déploiement modifie les tables (fichiers `V2` à `V12` de `db/migration`). Avec l'offre gratuite de Neon, on ne revient que [6 heures en arrière](https://neon.com/docs/introduction/backups), et aucune sauvegarde quotidienne n'est en place.
+Depuis la suppression de MongoDB, Neon a la seule copie en ligne de tes concerts. Avec l'offre gratuite, on n'y revient que [6 heures en arrière](https://neon.com/docs/introduction/backups), et aucune sauvegarde quotidienne n'est en place. Fais cette première sauvegarde sans attendre la mise en ligne.
 
 - [ ] Prendre dans Neon l'adresse **directe** (sans `-pooler`), le nom de la base et l'utilisateur, puis, avec Docker ouvert :
 
@@ -58,21 +46,24 @@ Le prochain déploiement modifie les tables (fichiers `V2` à `V12` de `db/migra
 
 Ce fichier contient des données personnelles : ne le mets ni dans Git, ni dans un dossier partagé.
 
-## 3. Supprimer MongoDB
+- [ ] La refaire juste avant de déployer : la nouvelle version modifie les tables (fichiers `V2` à `V12` de `db/migration`).
 
-À faire quand la sauvegarde de la partie 2 est vérifiée. **Définitif.**
+## 2. Finir de retirer MongoDB
 
-- [ ] Vérifier sur le site que tous tes concerts y sont.
-- [ ] Supprimer la base dans Atlas.
+- [x] Cluster Atlas supprimé. Le mot de passe écrit dans l'historique Git ne donne donc plus accès à rien. Une ancienne clé de session y est aussi, mais elle est trop courte : le serveur refuse de démarrer avec une clé de cette taille.
+- [ ] Si ce mot de passe sert ailleurs, le changer là-bas : il reste lisible dans l'historique.
 - [ ] Supprimer le secret : `gcloud secrets delete gigs-mongodb-uri`.
 - [ ] Supprimer de ton Mac `.env.mongo` et `.env.mongo.ancien`.
 - [ ] Supprimer de Docker Hub les anciennes images du backend, si elles y sont : celle de ton Mac contenait l'adresse MongoDB et une clé de session.
+- [ ] Retirer le code de copie depuis MongoDB : la liste est à la fin de [docs/mongodb-import.md](docs/mongodb-import.md).
 
-Le code de copie depuis MongoDB pourra ensuite partir : la liste est à la fin de [docs/mongodb-import.md](docs/mongodb-import.md).
+Les très anciennes versions du serveur sur Cloud Run, qui lisaient MongoDB, ne peuvent plus servir de secours.
 
-## 4. Préparer les emails
+## 3. Préparer les emails
 
-Sans ces réglages, la nouvelle version **ne démarre pas** en ligne. Tu as déjà un compte Brevo et le secret `gigs-smtp-password`. Il faut d'abord le domaine **[front]**.
+Brevo est le service qui envoie les emails du site à ta place : confirmation d'adresse, mot de passe oublié, abonnement. Le serveur doit savoir comment s'y connecter. Ces réglages sont obligatoires en ligne : s'il en manque un, il s'arrête au démarrage plutôt que de tourner sans pouvoir envoyer d'email. Sur ton Mac, rien à régler.
+
+Tu as déjà un compte Brevo et le secret `gigs-smtp-password`. Il faut d'abord le domaine **[front]**.
 
 - [ ] Dans Brevo, ajouter le domaine dans **Senders, Domains & Dedicated IPs**, puis copier les [enregistrements demandés](https://help.brevo.com/hc/en-us/articles/12163873383186) chez le vendeur du domaine. Sans eux, les emails risquent d'arriver en spam.
 - [ ] Créer l'expéditeur. Les réponses des membres arrivent aussi à cette adresse : elle doit être lue.
@@ -92,7 +83,7 @@ Sans ces réglages, la nouvelle version **ne démarre pas** en ligne. Tu as déj
 
 - [ ] Après le déploiement, s'envoyer un email depuis le site et regarder le bas du message. Brevo a demandé ton adresse postale : elle ne devrait pas apparaître, mais ce n'est pas vérifié.
 
-## 5. Mettre en ligne
+## 4. Mettre en ligne
 
 - [ ] Choisir l'adresse du site **[front]** et la mettre dans `WEB_URL`, sans `/` à la fin.
 - [ ] Publier les deux images : README, « Publier sur Docker Hub et Artifact Registry ».
@@ -101,24 +92,24 @@ Sans ces réglages, la nouvelle version **ne démarre pas** en ligne. Tu as déj
 - [ ] Vérifier : `401` pour le backend et `200` pour le web (README, « Services »), puis aucune erreur dans les logs.
 - [ ] Se reconnecter (les cookies ont changé de nom), ajouter ton email dans « Mon compte » et le confirmer. Sans email confirmé, « Mot de passe oublié » ne peut rien t'envoyer.
 
-Si ça se passe mal : README, « Revenir à une version précédente ». La base, elle, aura déjà changé. Si l'ancienne version ne marche plus avec, il reste la sauvegarde de la partie 2.
+Si ça se passe mal : README, « Revenir à une version précédente ». La base, elle, aura déjà changé. Si l'ancienne version ne marche plus avec, il reste la sauvegarde de la partie 1.
 
 Ne pas augmenter `--max-instances=1` : le README explique pourquoi.
 
-## 6. Activer la limite de demandes par visiteur
+## 5. Activer la limite de demandes par visiteur
 
 Elle freine quelqu'un qui essaie des mots de passe sur beaucoup de comptes. Elle est codée, mais inactive sans le secret `PROXY_SECRET`.
 
 - [ ] Une fois les deux versions en ligne, suivre « Limiter les demandes par visiteur » dans le README, **le web en premier**.
 
-## 7. Sauvegarder tous les jours
+## 6. Sauvegarder tous les jours
 
 À avoir avant d'inviter des testeurs : ce seront leurs concerts, plus seulement les tiens.
 
 - [ ] Choisir : l'offre payante de Neon, qui planifie les sauvegardes, ou un export quotidien gratuit vers un stockage privé, à développer. Je conseille l'export : il servira aussi sur OVH.
 - [ ] Refaire un essai de restauration avec la première sauvegarde automatique.
 
-## 8. Finir les tests de Stripe
+## 7. Finir les tests de Stripe
 
 Le détail est dans [docs/stripe.md](docs/stripe.md). Rien n'est encaissé ici.
 
@@ -131,7 +122,7 @@ Le détail est dans [docs/stripe.md](docs/stripe.md). Rien n'est encaissé ici.
 - [ ] En ligne, toujours en mode test : créer la destination des messages et les deux secrets (partie 2).
 - [ ] Régler **Upcoming renewal events** sur [45 jours](https://dashboard.stripe.com/settings/billing/automatic). Ce réglage déclenche l'email obligatoire avant un renouvellement annuel, et doit être fait avant la première vente.
 
-## 9. Encaisser vraiment
+## 8. Encaisser vraiment
 
 Seulement quand la partie « Avant le premier vrai paiement » du fichier **[front]** est finie.
 
@@ -141,7 +132,7 @@ Seulement quand la partie « Avant le premier vrai paiement » du fichier **[fro
 - [ ] Vider les abonnements de test de la base en ligne (commande dans le guide, **définitive**).
 - [ ] Prendre un vrai abonnement avec ta carte, puis te rétracter pour vérifier le remboursement.
 
-## 10. Passer sur OVH
+## 9. Passer sur OVH
 
 Tu as choisi Google Cloud d'abord, puis OVH à la fin.
 
@@ -150,7 +141,7 @@ Tu as choisi Google Cloud d'abord, puis OVH à la fin.
 - [ ] Remesurer la vitesse des suggestions : environ 7 ms mesurés sur une base fictive, mais pas sur ce serveur.
 - [ ] Mettre à jour l'hébergeur dans les textes légaux **[front]**.
 
-## 11. Défauts connus et rangement
+## 10. Défauts connus et rangement
 
 - [ ] **Lieux en double.** « Zénith » et « Zénith de Lille » comptent comme deux lieux, donc leurs pages et « Qui y était ? » sont séparés. Seuls les majuscules et les accents sont ignorés. Il faudra de quoi fusionner deux noms.
 - [ ] **Noms saisis par les membres.** Ils sont proposés à tous, même une faute ou un lieu privé comme « Chez Paul ». Rien ne permet encore d'en masquer un.
@@ -159,19 +150,12 @@ Tu as choisi Google Cloud d'abord, puis OVH à la fin.
 - [ ] **README.** La partie « Configuration CORS » cite encore l'ancien site Angular, qui n'est plus autorisé dans le code.
 - [ ] Supprimer le service `angular-frontend` de Cloud Run s'il existe encore.
 
-## 12. Installer les vérifications automatiques
+## 11. Finir les vérifications automatiques
 
-Les vérifications automatiques et Dependabot sont prêts, mais je ne peux pas écrire dans `.github` à distance. Les fichiers attendent dans `gigs-app-v2/ci-a-installer`.
+Les fichiers sont dans `.github`, commités et poussés sur `master`.
 
-- [ ] Les copier, depuis le dossier `gigs-app-v2` :
-
-  ```bash
-  cp -R ci-a-installer/back/. backend-gigs-app/.github/
-  ```
-
-- [ ] Quand les deux dépôts sont faits, supprimer `ci-a-installer`.
-- [ ] Commiter et pousser sur `master`, puis ouvrir l'onglet **Actions** du dépôt sur GitHub : tout doit être vert.
-- [ ] Sur GitHub, dans **Settings > Advanced Security**, activer **Dependabot alerts** et **Dependabot security updates**.
+- [ ] Ouvrir l'onglet **Actions** du dépôt sur GitHub : tout doit être vert.
+- [x] Dependabot activé.
 - [ ] Facultatif, après un premier passage vert : une règle qui interdit de modifier `master` si une vérification échoue.
 
 Aucun secret n'est à ajouter, et rien n'est mis en ligne automatiquement.
