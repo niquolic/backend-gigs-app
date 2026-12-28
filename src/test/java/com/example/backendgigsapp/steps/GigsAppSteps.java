@@ -383,6 +383,12 @@ public class GigsAppSteps {
                 Map.of("language", language, "currency", currency));
     }
 
+    @When("user {string} updates preferences to language {string}, currency {string} and theme {string}")
+    public void userUpdatesPreferencesWithTheme(String login, String language, String currency, String theme) {
+        requestMap(HttpMethod.PUT, "/user/preferences", login,
+                Map.of("language", language, "currency", currency, "theme", theme));
+    }
+
     @Then("response contains venue {string}")
     public void responseContainsVenue(String venue) {
         assertEquals(venue, requireMapBody().get("venue"));
@@ -393,6 +399,11 @@ public class GigsAppSteps {
         Map body = requireMapBody();
         assertEquals(language, body.get("language"));
         assertEquals(currency, body.get("currency"));
+    }
+
+    @Then("the response theme is {string}")
+    public void responseThemeIs(String theme) {
+        assertEquals(theme, requireMapBody().get("theme"));
     }
 
     @When("user {string} creates a gig")

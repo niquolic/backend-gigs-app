@@ -22,4 +22,6 @@ public class UserPreferencesEntity {
     private String language;
 
     private String currency;
+
+    private String theme;
 }

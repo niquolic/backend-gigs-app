@@ -1,7 +1,6 @@
 package com.example.backendgigsapp.controller;
 
 import com.example.backendgigsapp.dto.UserPreferencesResponse;
-import com.example.backendgigsapp.entity.UserPreferencesEntity;
 import com.example.backendgigsapp.request.UserPreferencesRequest;
 import com.example.backendgigsapp.request.UserRequest;
 import com.example.backendgigsapp.service.AccountService;
@@ -64,19 +63,18 @@ public class UserController {
 
     @GetMapping("/user/preferences")
     public UserPreferencesResponse getPreferences(@AuthenticationPrincipal UUID userId) {
-        UserPreferencesEntity preferences = userPreferencesService.getForUser(userId);
-        return new UserPreferencesResponse(preferences.getLanguage(), preferences.getCurrency());
+        return UserPreferencesResponse.from(userPreferencesService.getForUser(userId));
     }
 
     @PutMapping("/user/preferences")
     public UserPreferencesResponse updatePreferences(
             @Valid @RequestBody UserPreferencesRequest request,
             @AuthenticationPrincipal UUID userId) {
-        UserPreferencesEntity preferences = userPreferencesService.updateForUser(
+        return UserPreferencesResponse.from(userPreferencesService.updateForUser(
                 userId,
                 request.language(),
-                request.currency()
-        );
-        return new UserPreferencesResponse(preferences.getLanguage(), preferences.getCurrency());
+                request.currency(),
+                request.theme()
+        ));
     }
 }
