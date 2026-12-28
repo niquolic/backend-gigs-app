@@ -3,7 +3,7 @@ import org.springframework.boot.gradle.plugin.SpringBootPlugin
 plugins {
     id 'java'
     id 'org.springframework.boot' version '4.2.1'
-    id 'io.freefair.lombok' version '9.8.1'
+    id 'io.freefair.lombok' version '9.8.3'
 }
 
 group = 'com.example'
@@ -23,7 +23,7 @@ ext {
     jjwtVersion = '0.13.0'
     mapstructVersion = '1.6.3'
     stripeVersion = '35.0.0'
-    tzatzikiVersion = '4.0.1'
+    tzatzikiVersion = '4.1.0'
     cucumberVersion = '7.34.8'
     testcontainersVersion = '2.0.5'
 }
