@@ -1,5 +1,5 @@
 # Stage 1: Build with Gradle 9.8.1 and JDK 25.
-FROM gradle:9.8.1-jdk25 AS builder
+FROM gradle:9.9.4-jdk25 AS builder
 WORKDIR /app
 COPY . .
 RUN ./gradlew bootJar -x test --no-daemon
