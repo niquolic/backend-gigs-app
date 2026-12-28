@@ -1,0 +1,35 @@
+# Routine updates arrive once a month, grouped. Security fixes do not wait for this schedule:
+# they are proposed as soon as they exist, once enabled in the settings of the repository.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      # Major versions stay in separate pull requests: they may need changes in the code.
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    ignore:
+      # Stay on the Java version of build.gradle. Moving to the next one is a deliberate change.
+      - dependency-name: eclipse-temurin
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']

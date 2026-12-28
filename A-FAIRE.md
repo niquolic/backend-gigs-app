@@ -8,7 +8,7 @@
 
 | Quand | Quoi |
 |---|---|
-| Aujourd'hui | 1. Mot de passe MongoDB · Domaines et INPI **[front]** |
+| Aujourd'hui | 1. Mot de passe MongoDB · 12. Vérifications automatiques · Domaines et INPI **[front]** |
 | Avant de déployer | 2. Sauvegarde · 3. Supprimer MongoDB · 4. Emails · Email de contact **[front]** |
 | Mise en ligne | 5. Déployer · 6. Limite par visiteur · Vérifications et Google **[front]** |
 | Bêta gratuite | 7. Sauvegarde automatique · Testeurs **[front]** |
@@ -155,6 +155,23 @@ Tu as choisi Google Cloud d'abord, puis OVH à la fin.
 - [ ] **Lieux en double.** « Zénith » et « Zénith de Lille » comptent comme deux lieux, donc leurs pages et « Qui y était ? » sont séparés. Seuls les majuscules et les accents sont ignorés. Il faudra de quoi fusionner deux noms.
 - [ ] **Noms saisis par les membres.** Ils sont proposés à tous, même une faute ou un lieu privé comme « Chez Paul ». Rien ne permet encore d'en masquer un.
 - [ ] **Copie des données d'un membre.** Un non-abonné peut la demander gratuitement par email, mais aucun outil ne la prépare : il faudrait chercher dans la base à la main. À développer avant l'ouverture.
-- [ ] **Failles connues.** Les dépendances du serveur n'ont pas encore été comparées à une base de failles.
+- [ ] **Failles connues.** Les dépendances ont été comparées à la base OSV le 28 décembre. Il reste une alerte haute en ligne, sur `jjwt` 0.13.0 (CVE-2026-142242), sans correctif publié. Elle vise les jetons chiffrés, que le serveur refuse. Mettre `jjwt` à jour dès qu'un correctif sort. L'autre alerte, sur `guava`, ne concerne que les tests.
 - [ ] **README.** La partie « Configuration CORS » cite encore l'ancien site Angular, qui n'est plus autorisé dans le code.
 - [ ] Supprimer le service `angular-frontend` de Cloud Run s'il existe encore.
+
+## 12. Installer les vérifications automatiques
+
+Les vérifications automatiques et Dependabot sont prêts, mais je ne peux pas écrire dans `.github` à distance. Les fichiers attendent dans `gigs-app-v2/ci-a-installer`.
+
+- [ ] Les copier, depuis le dossier `gigs-app-v2` :
+
+  ```bash
+  cp -R ci-a-installer/back/. backend-gigs-app/.github/
+  ```
+
+- [ ] Quand les deux dépôts sont faits, supprimer `ci-a-installer`.
+- [ ] Commiter et pousser sur `master`, puis ouvrir l'onglet **Actions** du dépôt sur GitHub : tout doit être vert.
+- [ ] Sur GitHub, dans **Settings > Advanced Security**, activer **Dependabot alerts** et **Dependabot security updates**.
+- [ ] Facultatif, après un premier passage vert : une règle qui interdit de modifier `master` si une vérification échoue.
+
+Aucun secret n'est à ajouter, et rien n'est mis en ligne automatiquement.

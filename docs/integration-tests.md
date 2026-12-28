@@ -29,6 +29,6 @@ Cucumber scenarios are under `src/test/resources/features`:
 
 Emails are kept in memory by `RecordingEmailSender`: the tests never send any.
 
-The scenarios share one database, so each of them registers its own users. The GitHub Actions workflow runs the same task for pull requests targeting `master`.
+The scenarios share one database, so each of them registers its own users. The GitHub Actions workflow runs the same task on `master` and on the pull requests that target it. It also builds the Docker image, without publishing it, and sends the list of the libraries to Dependabot.
 
 The JWT secret of `application-test.yml` is deliberately test-only and must never be reused elsewhere.
