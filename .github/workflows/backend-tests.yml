@@ -49,6 +49,19 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  backup:
+    name: Daily backup of the database
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Uses a disposable database: nothing is read from production.
+      - name: Back up and restore
+        run: ./backup/test.sh
+
   image:
     name: Docker image
     runs-on: ubuntu-latest

@@ -11,10 +11,11 @@ Showmory est un carnet de concerts en ligne. Ce dépôt contient l'API : comptes
 | Ajouter ou changer quelque chose | [Modifier le projet](#modifier-le-projet) |
 | Mettre une version en ligne | [Mettre en ligne une nouvelle version](#mettre-en-ligne-une-nouvelle-version) |
 | Annuler une mise en ligne | [Revenir à une version précédente](#revenir-à-une-version-précédente) |
+| **Restaurer la base après un problème** | [docs/backup.md, « Restaurer »](docs/backup.md#restaurer) |
 | Répondre à un membre qui demande ses données | [docs/member-data.md](docs/member-data.md) |
 | Savoir ce qu'il reste à faire | [A-FAIRE.md](A-FAIRE.md) |
 
-Guides à part : [Stripe](docs/stripe.md), [villes de la carte](docs/places.md), [données d'un membre](docs/member-data.md), [tests](docs/integration-tests.md).
+Guides à part : [sauvegardes](docs/backup.md), [Stripe](docs/stripe.md), [villes de la carte](docs/places.md), [données d'un membre](docs/member-data.md), [tests](docs/integration-tests.md).
 
 ## Reprendre le projet
 
@@ -179,7 +180,7 @@ Dans `src/main/resources` : `db/migration` pour les tables, `emails` pour les te
 
 Docker doit être ouvert : les tests créent leur propre base et la jettent ensuite. Le rapport est dans `build/reports/tests/test/index.html`. Le détail est dans [docs/integration-tests.md](docs/integration-tests.md).
 
-À chaque push sur `master`, GitHub lance les tests et vérifie que l'image Docker se construit. **Rien n'est mis en ligne automatiquement.**
+À chaque push sur `master`, GitHub lance les tests, essaie la sauvegarde de la base et vérifie que l'image Docker se construit. **Rien n'est mis en ligne automatiquement.**
 
 # Déploiement
 
@@ -255,7 +256,7 @@ Un seul domaine doit servir le site. Les autres (`www`, `.fr`, `.app`) doivent r
 
 Les réglages communs sont dans `application.yml`. Aucun secret ne doit entrer dans ces fichiers, dans Git ou dans une image : `.env*` est exclu par `.gitignore` et `.dockerignore`. En production, le backend refuse de démarrer s'il manque une valeur.
 
-Flyway crée et met à jour les tables au démarrage : voir [Modifier le projet](#modifier-le-projet). Sauvegarder la base avant de déployer une version qui ajoute une migration, car revenir à l'ancienne image n'annule pas le changement des tables.
+Flyway crée et met à jour les tables au démarrage : voir [Modifier le projet](#modifier-le-projet). [Sauvegarder la base](docs/backup.md#sauvegarder-à-la-demande) avant de déployer une version qui ajoute une migration, car revenir à l'ancienne image n'annule pas le changement des tables.
 
 ### Limiter les demandes par visiteur
 
@@ -583,6 +584,18 @@ Supprimer une image précise (définitif). Ne pas supprimer le dépôt `gigs-app
 ```bash
 gcloud artifacts docker images delete $REGISTRY/<image>@sha256:<empreinte>
 ```
+
+### Sauvegardes de la base
+
+La base est copiée chaque nuit dans un stockage privé. L'installation, l'alerte et la restauration sont dans [docs/backup.md](docs/backup.md).
+
+```bash
+gcloud run jobs execute showmory-backup --region=$REGION --wait   # sauvegarder maintenant
+gcloud storage ls --long gs://$PROJECT_ID-backups                 # voir les sauvegardes
+./backup/restore.sh gigs_app_2                                    # restaurer la dernière dans une nouvelle base
+```
+
+La dernière commande part de `backend-gigs-app`. Elle ne modifie pas la base actuelle.
 
 ## Notes Importantes
 
