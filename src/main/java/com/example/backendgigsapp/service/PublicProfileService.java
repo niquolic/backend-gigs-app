@@ -7,6 +7,7 @@ import com.example.backendgigsapp.dto.PublicGigsPageResponse;
 import com.example.backendgigsapp.dto.PublicProfileResponse;
 import com.example.backendgigsapp.entity.UsersEntity;
 import com.example.backendgigsapp.repository.FollowRepository;
+import com.example.backendgigsapp.repository.SubscriptionRepository;
 import com.example.backendgigsapp.repository.UserRepository;
 import org.springframework.stereotype.Service;
 
@@ -26,13 +27,16 @@ public class PublicProfileService {
 
     private final UserRepository userRepository;
     private final FollowRepository followRepository;
+    private final SubscriptionRepository subscriptionRepository;
     private final GigsService gigsService;
     private final StatsService statsService;
 
     public PublicProfileService(UserRepository userRepository, FollowRepository followRepository,
-                                GigsService gigsService, StatsService statsService) {
+                                SubscriptionRepository subscriptionRepository, GigsService gigsService,
+                                StatsService statsService) {
         this.userRepository = userRepository;
         this.followRepository = followRepository;
+        this.subscriptionRepository = subscriptionRepository;
         this.gigsService = gigsService;
         this.statsService = statsService;
     }
@@ -44,6 +48,7 @@ public class PublicProfileService {
         return new PublicProfileResponse(
                 user.getLogin(),
                 userId.equals(readerId),
+                user.isProfileShowSupport() && subscriptionRepository.hasAccess(userId),
                 followRepository.isFollowing(readerId, userId),
                 followRepository.countFollowers(userId),
                 stats.totalNumberOfGigs(),

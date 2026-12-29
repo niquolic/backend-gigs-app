@@ -47,4 +47,8 @@ public class UsersEntity {
 
     @Column(name = "profile_show_upcoming")
     private boolean profileShowUpcoming;
+
+    /** The badge itself also needs a subscription. */
+    @Column(name = "profile_show_support")
+    private boolean profileShowSupport = true;
 }

@@ -137,6 +137,11 @@ public class InsightsRepository {
         return findGig("order by g.gig_date desc, g.id", period);
     }
 
+    /** Every gig, oldest first. */
+    public List<PublicGig> findGigs(Period period) {
+        return query(GIGS + " order by g.gig_date, g.id", period).query((row, index) -> toGig(row)).list();
+    }
+
     public Optional<PublicGig> findBestGig(Period period) {
         return findGig("and g.rating is not null order by g.rating desc, g.gig_date desc, g.id", period);
     }

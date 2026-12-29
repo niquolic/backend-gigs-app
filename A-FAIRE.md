@@ -46,7 +46,7 @@ Depuis la suppression de MongoDB, Neon a la seule copie en ligne de tes concerts
 
 Ce fichier contient des données personnelles : ne le mets ni dans Git, ni dans un dossier partagé.
 
-- [ ] La refaire juste avant de déployer : la nouvelle version modifie les tables (fichiers `V2` à `V12` de `db/migration`).
+- [ ] La refaire juste avant de déployer : la nouvelle version modifie les tables (fichiers `V2` à `V16` de `db/migration`). `V16` charge les villes de la carte : 5 à 10 secondes de plus au premier démarrage, et environ 48 Mo dans Neon ([docs/places.md](docs/places.md)).
 
 ## 2. Finir de retirer MongoDB
 

@@ -60,6 +60,11 @@ public class SubscriptionRepository {
                 .optional().orElse(SubscriptionState.NONE);
     }
 
+    /** Whether the user has what the subscription opens. */
+    public boolean hasAccess(UUID userId) {
+        return find(userId).givesAccess(Instant.now());
+    }
+
     /** Ignored when a later request was already answered. */
     public void save(String customerId, SubscriptionState state, Instant askedAt) {
         jdbcClient.sql("""

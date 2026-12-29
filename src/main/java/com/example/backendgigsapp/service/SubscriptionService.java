@@ -72,7 +72,7 @@ public class SubscriptionService {
 
     /** Protects what the subscription opens. */
     public void requirePremium(UUID userId) {
-        if (!subscriptionRepository.find(userId).givesAccess(Instant.now())) {
+        if (!subscriptionRepository.hasAccess(userId)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "SUBSCRIPTION_REQUIRED", "This needs a subscription.");
         }
     }

@@ -105,6 +105,9 @@ public class AccountService {
         user.setProfilePublic(settings.isPublic());
         user.setProfileShowReviews(settings.showReviews());
         user.setProfileShowUpcoming(settings.showUpcoming());
+        if (settings.showSupport() != null) {
+            user.setProfileShowSupport(settings.showSupport());
+        }
         return toResponse(userRepository.saveAndFlush(user));
     }
 
@@ -277,7 +280,8 @@ public class AccountService {
     private static AccountResponse toResponse(UsersEntity user) {
         return new AccountResponse(user.getLogin(), LoginRules.isShareable(user.getLogin()),
                 user.getEmail(), user.getPendingEmail(),
-                new ProfileSettings(user.isProfilePublic(), user.isProfileShowReviews(), user.isProfileShowUpcoming()));
+                new ProfileSettings(user.isProfilePublic(), user.isProfileShowReviews(), user.isProfileShowUpcoming(),
+                        user.isProfileShowSupport()));
     }
 
     private static void waitUntil(long start, Duration duration) {

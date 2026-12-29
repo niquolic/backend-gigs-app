@@ -1,6 +1,6 @@
 # Abonnement Showmory Premium avec Stripe
 
-L'abonnement soutient le projet, et ouvre le récap de l'année, les stats avancées et l'export Excel des concerts. Tout le reste est gratuit.
+L'abonnement soutient le projet, et ouvre le récap de l'année, les stats avancées, la carte des concerts, trois thèmes de couleurs, les stories personnalisées, l'affiche à imprimer, le badge « Soutien » et l'export Excel des concerts. Tout le reste est gratuit.
 
 | Formule | Euro | Dollar américain | Livre sterling |
 |---|---|---|---|

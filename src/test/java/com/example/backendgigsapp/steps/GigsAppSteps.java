@@ -116,6 +116,13 @@ public class GigsAppSteps {
                 "showUpcoming", chosen.contains("upcoming")));
     }
 
+    @When("user {string} shows their support in a public profile: {word}")
+    public void userShowsSupport(String login, String shown) {
+        requestMap(HttpMethod.PUT, "/user/profile", login, Map.of(
+                "isPublic", true, "showReviews", false, "showUpcoming", false,
+                "showSupport", Boolean.valueOf(shown)));
+    }
+
     @When("user {string} changes their login to {string} with password {string}")
     public void userChangesLogin(String login, String newLogin, String password) {
         requestMap(HttpMethod.PUT, "/user/login", login, Map.of("login", newLogin, "password", password));
@@ -770,7 +777,7 @@ public class GigsAppSteps {
     public void nothingRemains(String login) {
         for (String query : List.of("users where id", "gigs where user_id", "user_preferences where user_id",
                 "account_tokens where user_id", "revoked_tokens where user_id",
-                "gig_imports where user_id")) {
+                "gig_imports where user_id", "user_homes where user_id", "user_places where user_id")) {
             assertEquals(0, jdbcClient.sql("select count(*) from " + query + " = :id::uuid")
                     .param("id", ownerIds.get(login)).query(Integer.class).single(), query);
         }
@@ -830,6 +837,17 @@ public class GigsAppSteps {
         requestText(HttpMethod.GET, "/gigs/export", login, null);
         assertEquals(200, lastResponse.getStatusCode().value(), responseBody());
         assertEquals(count, objectMapper.readValue(responseBody(), List.class).size());
+    }
+
+    @Then("the poster of {string} for {int} shows {string}")
+    public void posterShows(String login, int year, String expected) {
+        requestText(HttpMethod.GET, "/recap/gigs?year=" + year, login, null);
+        assertEquals(200, lastResponse.getStatusCode().value(), responseBody());
+        List<?> gigs = objectMapper.readValue(responseBody(), List.class);
+        assertEquals(expected, gigs.stream()
+                .map(gig -> ((List<?>) ((Map<?, ?>) gig).get("bands")).stream().map(String::valueOf)
+                        .collect(Collectors.joining(" + ")))
+                .collect(Collectors.joining(", ")));
     }
 
     @When("user {string} asks where the venue {string} and the city {string} are")

@@ -4,6 +4,7 @@ import com.example.backendgigsapp.dto.GigRequest;
 import com.example.backendgigsapp.dto.GigResponse;
 import com.example.backendgigsapp.repository.UserRepository;
 import com.example.backendgigsapp.request.UserRequest;
+import com.example.backendgigsapp.service.ConcertMapService;
 import com.example.backendgigsapp.service.GigsService;
 import com.example.backendgigsapp.service.StatsService;
 import com.example.backendgigsapp.service.UserService;
@@ -30,6 +31,9 @@ class UserCacheIntegrationTest extends AbstractPostgresIntegrationTest {
     private StatsService statsService;
 
     @Autowired
+    private ConcertMapService concertMapService;
+
+    @Autowired
     private UserService userService;
 
     @Autowired
@@ -42,6 +46,7 @@ class UserCacheIntegrationTest extends AbstractPostgresIntegrationTest {
         List<Function<UUID, Object>> reads = List.of(
                 gigsService::getGigsByUserId,
                 statsService::getGigStats,
+                concertMapService::getMap,
                 statsService::getCountryStatsOfUser,
                 statsService::getGigsPerYearOfUser,
                 statsService::getRatingStatsOfUser,

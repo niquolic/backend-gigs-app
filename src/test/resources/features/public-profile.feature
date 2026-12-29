@@ -50,6 +50,27 @@ Feature: Public profile, for the other users
     And user "reader" opens the profile of "proud-fan"
     Then response status is 404
 
+  Scenario: A subscriber has a badge, which they can hide
+    Given member "patron" is logged in
+    And user "patron" sets their profile to "public"
+    When user "reader" opens the profile of "patron"
+    Then "supporter" is "false"
+    Given user "patron" is subscribed
+    When user "reader" opens the profile of "patron"
+    Then "supporter" is "true"
+    When user "patron" shows their support in a public profile: false
+    Then "profile.showSupport" is "false"
+    When user "reader" opens the profile of "patron"
+    Then "supporter" is "false"
+    # A request that says nothing about the badge does not change it.
+    When user "patron" sets their profile to "public"
+    Then "profile.showSupport" is "false"
+    When user "patron" shows their support in a public profile: true
+    And the subscription of "patron" becomes "canceled"
+    And user "patron" comes back from Stripe
+    And user "reader" opens the profile of "patron"
+    Then "supporter" is "false"
+
   Scenario: Past gigs come page after page
     Given user "busy-fan" is registered with password "correct-horse-123"
     And user "busy-fan" logs in with password "correct-horse-123"

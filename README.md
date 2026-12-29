@@ -102,7 +102,7 @@ Les emails ne partent jamais en local : ils arrivent dans une fausse boîte mail
 
 La base locale est vide au départ et n'a aucun lien avec la production. Pour que le web l'utilise, le lancer avec `npm run dev:web:local` depuis `gigs-app-react-native`.
 
-Pour essayer l'abonnement, suivre [docs/stripe.md](docs/stripe.md).
+Pour essayer l'abonnement, suivre [docs/stripe.md](docs/stripe.md). La liste de villes de la carte des concerts est expliquée dans [docs/places.md](docs/places.md).
 
 ## Publier sur Docker Hub et Artifact Registry
 

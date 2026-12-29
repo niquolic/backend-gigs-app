@@ -7,6 +7,8 @@ public record PublicProfileResponse(
         String login,
         /* Whether the reader is the owner. */
         boolean own,
+        /* Whether the owner supports the project and lets it show. */
+        boolean supporter,
         /* Whether the reader follows the owner. */
         boolean followed,
         long followers,

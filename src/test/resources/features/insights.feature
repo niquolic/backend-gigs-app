@@ -37,6 +37,29 @@ Feature: Advanced statistics and yearly recap
     And "firstGig.date" is "2025-05-02"
     And "bestGig" is "null"
 
+  Scenario: The images to share and the poster describe the past gigs, without any price
+    Given member "poster" is logged in
+    And user "poster" is subscribed
+    When user "poster" opens "/story"
+    Then response status is 404
+    When user "poster" has 1 gigs on "2023-05-02" with bands "Muse"
+    And user "poster" has 1 gigs on "2024-02-03" with bands "Muse, Korn"
+    And user "poster" has 1 gigs on "2024-03-01" with bands "Gojira"
+    And user "poster" has 1 gigs on "2999-01-01" with bands "Nobody"
+    And user "poster" opens "/story"
+    Then response status is 200
+    And "totalGigs" is "3"
+    And "bands" is "3"
+    And the "topBands" are "Muse/2, Gojira/1, Korn/1"
+    And the profile never mentions "price,spent,Nobody"
+    When user "poster" opens "/story?year=2024"
+    Then "totalGigs" is "2"
+    And "topVenue.venue" is "Zenith"
+    When user "poster" opens "/story?year=2012"
+    Then response status is 404
+    Then the poster of "poster" for 2024 shows "Muse + Korn, Gojira"
+    And the profile never mentions "price"
+
   Scenario: The recap keeps up with the gigs, and only exists for years with gigs
     Given user "insider" is subscribed
     When user "insider" opens "/recap?year=2012"
@@ -72,4 +95,8 @@ Feature: Advanced statistics and yearly recap
     Then response status is 403
     And the answer mentions "SUBSCRIPTION_REQUIRED"
     When user "outsider" opens "/recap?year=2024"
+    Then response status is 403
+    When user "outsider" opens "/recap/gigs?year=2024"
+    Then response status is 403
+    When user "outsider" opens "/story"
     Then response status is 403

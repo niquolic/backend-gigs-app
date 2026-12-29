@@ -35,6 +35,34 @@ Feature: User preferences
     And user "theme-unknown" updates preferences to language "fr", currency "EUR" and theme "neon"
     Then response status is 400
 
+  Scenario: Some themes come with the subscription, and are there again when it is
+    Given member "theme-premium" is logged in
+    When user "theme-premium" updates preferences to language "fr", currency "EUR" and theme "retro"
+    Then response status is 403
+    And the error code is "SUBSCRIPTION_REQUIRED"
+    When user "theme-premium" requests their preferences
+    Then the response theme is "light"
+    Given user "theme-premium" is subscribed
+    When user "theme-premium" updates preferences to language "fr", currency "EUR" and theme "retro"
+    Then response status is 200
+    And the response theme is "retro"
+    # The subscription ends: the page still open can change something else.
+    When the subscription of "theme-premium" becomes "canceled"
+    And user "theme-premium" comes back from Stripe
+    And user "theme-premium" requests their preferences
+    Then the response theme is "light"
+    When user "theme-premium" updates preferences to language "en", currency "EUR" and theme "retro"
+    Then response status is 200
+    And the response theme is "light"
+    When user "theme-premium" updates preferences to language "fr", currency "EUR" and theme "light"
+    Then the response theme is "light"
+    When user "theme-premium" updates preferences to language "en", currency "EUR" and theme "coral"
+    Then response status is 403
+    When the subscription of "theme-premium" becomes "active"
+    And user "theme-premium" comes back from Stripe
+    And user "theme-premium" requests their preferences
+    Then the response theme is "retro"
+
   Scenario: Updating preferences requires authentication
     When an unauthenticated client requests the gigs list
     Then response status is 401
