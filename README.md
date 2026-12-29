@@ -1,4 +1,187 @@
-# Guide de Déploiement - Showmory
+# Showmory, le backend
+
+Showmory est un carnet de concerts en ligne. Ce dépôt contient l'API : comptes, concerts, statistiques, suivi entre membres, emails et abonnement. Le site et l'app mobile sont dans l'autre dépôt, `gigs-app-react-native`, qui a son propre README.
+
+**Technique :** Java 25, Spring Boot 4, PostgreSQL, Flyway, Gradle. En ligne : Google Cloud Run, base chez Neon, emails par SMTP, paiements par Stripe.
+
+| Tu veux | Va à |
+|---|---|
+| Relancer le projet sur un ordinateur | [Reprendre le projet](#reprendre-le-projet) |
+| Retrouver où est le code | [Organisation du code](#organisation-du-code) |
+| Ajouter ou changer quelque chose | [Modifier le projet](#modifier-le-projet) |
+| Mettre une version en ligne | [Mettre en ligne une nouvelle version](#mettre-en-ligne-une-nouvelle-version) |
+| Annuler une mise en ligne | [Revenir à une version précédente](#revenir-à-une-version-précédente) |
+| Répondre à un membre qui demande ses données | [docs/member-data.md](docs/member-data.md) |
+| Savoir ce qu'il reste à faire | [A-FAIRE.md](A-FAIRE.md) |
+
+Guides à part : [Stripe](docs/stripe.md), [villes de la carte](docs/places.md), [données d'un membre](docs/member-data.md), [tests](docs/integration-tests.md).
+
+## Reprendre le projet
+
+Il faut le JDK 25, Docker Desktop ouvert et, pour le site, la version de Node indiquée dans le README du front. Gradle n'est pas à installer : `./gradlew` s'en charge. Les deux dépôts sont côte à côte :
+
+```
+gigs-app-v2/
+├── backend-gigs-app/        ce dépôt, branche master
+└── gigs-app-react-native/   le site et l'app mobile, branche main
+```
+
+**1. Lancer le backend**
+
+```bash
+cd backend-gigs-app
+cp -n .env.example .env
+openssl rand -base64 48   # à coller dans .env, après JWT_SECRET=
+docker compose up -d
+./gradlew bootRun
+```
+
+Au premier démarrage, Flyway crée les tables et charge la liste des villes. Le backend est prêt quand `curl -i http://localhost:8080/getGigStats` répond `401`.
+
+**2. Lancer le site**, dans un autre terminal
+
+```bash
+cd gigs-app-react-native
+npm ci
+npm run dev:web:local
+```
+
+**3. Ouvrir http://localhost:3000** et créer un compte. La base locale est vide au départ et n'a aucun lien avec la production.
+
+| Adresse en local | Contenu |
+|---|---|
+| http://localhost:3000 | Le site |
+| http://localhost:8080 | L'API |
+| http://localhost:8025 | Tous les emails envoyés en local : aucun ne part vraiment |
+| `localhost:5435` | PostgreSQL : base, utilisateur et mot de passe `gigs` |
+
+### Commandes utiles en local
+
+```bash
+docker compose exec postgres psql -U gigs gigs   # ouvrir la base
+docker compose stop                              # arrêter la base et la fausse boîte mail
+docker compose down -v                           # effacer la base locale, définitif
+```
+
+**Avoir Showmory Premium en local sans passer par Stripe :** exécuter ceci dans la base locale, en remplaçant l'identifiant, puis recharger la page.
+
+```sql
+insert into subscriptions (user_id, customer_id, status, plan, currency, current_period_end)
+select id, 'local_' || id, 'active', 'YEARLY', 'EUR', now() + interval '1 year'
+from users where login = 'ton-identifiant';
+```
+
+Les boutons pour résilier ou gérer l'abonnement ne marcheront pas sur ce compte. Pour les essayer, suivre [docs/stripe.md](docs/stripe.md).
+
+### Si ça ne démarre pas
+
+| Message ou symptôme | Cause probable |
+|---|---|
+| `jwt.secret must contain at least 32 bytes` | `JWT_SECRET` est vide ou trop court dans `.env` |
+| `Connection to localhost:5435 refused` | Docker Desktop est fermé, ou `docker compose up -d` n'a pas été lancé |
+| `Cannot find a Java installation` | Le JDK 25 n'est pas installé |
+| `.env` ignoré depuis l'éditeur | Le dossier de travail du lancement doit être `backend-gigs-app` |
+| `Migration checksum mismatch` | Une migration déjà exécutée a été modifiée : remettre le fichier d'origine |
+| `PROXY_SECRET is empty` | Normal en local |
+
+## Organisation du code
+
+```
+┌─────────────┐
+│ Navigateur  │
+└──────┬──────┘
+       │ HTTPS (cookie HttpOnly)
+       ▼
+┌─────────────────┐      ┌─────────────┐
+│    gigs-web     │      │ App mobile  │
+│ (Next.js, 8080) │      │   (Expo)    │
+└──────┬──────────┘      └──────┬──────┘
+       │ HTTPS (Bearer)         │ HTTPS (Bearer)
+       ▼                        ▼
+┌────────────────────────────────────────┐
+│    springboot-backend (Spring, 8080)   │
+└──────────────────┬─────────────────────┘
+                   ▼
+          PostgreSQL (Neon)
+```
+
+Le navigateur ne parle jamais au backend : c'est le serveur du site qui l'appelle. Tout est dans `src/main/java/com/example/backendgigsapp` :
+
+| Dossier | Rôle |
+|---|---|
+| `controller` | Routes de l'API. Elles vérifient la demande, puis appellent un service |
+| `service` | Règles de l'application |
+| `repository` | Accès à la base : JPA pour les cas simples, SQL (`JdbcClient`) pour les statistiques |
+| `entity` | Tables lues par JPA |
+| `request`, `dto` | Ce que l'API reçoit et ce qu'elle renvoie |
+| `mapper` | Passage des entités aux réponses (MapStruct) |
+| `security` | Sessions, mots de passe et limites de demandes |
+| `billing` | Échanges avec Stripe |
+| `email` | Écriture et envoi des emails |
+| `privacy` | Copie des données d'un membre, lancée à la main avec `./gradlew exportMemberData` |
+| `config` | Réglages lus dans `application.yml` |
+| `exception` | Erreurs renvoyées par l'API |
+
+Dans `src/main/resources` : `db/migration` pour les tables, `emails` pour les textes des emails, `places` pour les villes de la carte.
+
+### Les routes par sujet
+
+| Sujet | Contrôleur |
+|---|---|
+| Inscription, connexion, préférences | `UserController` |
+| Compte, email, mot de passe oublié, suppression | `AccountController` |
+| Concerts, import et export | `GigsController` |
+| Statistiques gratuites | `StatsController` |
+| Stats avancées, récap et stories | `InsightsController` |
+| Carte des concerts | `ConcertMapController` |
+| Profils publics | `PublicProfileController` |
+| Membres, abonnements entre membres et fil | `FollowController` |
+| Pages d'un artiste, d'un lieu et d'un concert | `CommunityController` |
+| Suggestions pendant la saisie | `SuggestionsController` |
+| Abonnement Premium et messages de Stripe | `SubscriptionController`, `StripeWebhookController` |
+
+### Ce qu'il faut savoir avant de toucher au code
+
+- **Sessions.** La connexion donne un jeton (JWT) valable 30 jours. À chaque demande, le backend vérifie en base que la session est toujours ouverte : une déconnexion ou un nouveau mot de passe a donc un effet immédiat.
+- **Routes publiques.** Tout demande une connexion, sauf les routes de `PublicRequestFilter.VISITOR_ROUTES` et le message de Stripe, dont la signature est vérifiée.
+- **Propriétaire.** Le membre vient toujours du jeton (`@AuthenticationPrincipal UUID userId`), jamais d'un paramètre envoyé par le navigateur.
+- **Premium.** C'est le backend qui protège les fonctions payantes, avec `subscriptionService.requirePremium(userId)`. Le site ne fait que les masquer.
+- **Cache.** Les concerts et les statistiques restent en mémoire 30 minutes. Tout code qui change les concerts d'un membre doit appeler `userCacheService.evictUser(userId)`.
+- **Erreurs.** Lancer une `ApiException` avec un code stable, comme `LOGIN_TAKEN`. Le site choisit le message à afficher à partir de ce code.
+- **App mobile.** Elle utilise les mêmes routes : ne pas en renommer ni en supprimer une sans vérifier `packages/shared` et `apps/mobile` dans l'autre dépôt.
+- **CORS.** Aucun autre site ne peut appeler l'API depuis un navigateur en production. En local, seul Expo est autorisé. Le réglage est `web.cors-origins`. Le site n'en a pas besoin.
+
+## Modifier le projet
+
+**Changer la base.** Ajouter un fichier dans `src/main/resources/db/migration`, avec le numéro qui suit le plus grand existant (`V17__...sql` après `V16`), puis adapter l'entité ou la requête. `V14` n'existe pas : ne pas réutiliser ce numéro. Ne jamais modifier une migration déjà exécutée. `V16` est en Java, dans `src/main/java/db/migration`. Si la table ou la colonne concerne les membres, `MemberDataExportTest` échoue jusqu'à ce que tu décides si elle fait partie de [la copie de leurs données](docs/member-data.md).
+
+**Ajouter une route.**
+
+1. L'écrire dans le contrôleur du sujet et mettre la règle dans un service.
+2. Ajouter `requirePremium` si elle est payante.
+3. Ajouter un scénario dans `src/test/resources/features`.
+4. L'autoriser côté site, dans la liste `ROUTES` de `apps/web/src/app/api/backend/[...path]/route.ts`, puis l'ajouter à `apps/web/src/lib/api.ts`. Si elle manque dans `ROUTES`, le site répond 404.
+
+**Ajouter un réglage.** Le déclarer dans `application.yml` et dans une classe de `config`. S'il est secret, le lire dans une variable d'environnement et compléter [Configuration des services](#configuration-des-services).
+
+**Changer un email.** Les textes sont dans `src/main/resources/emails`, en français et en anglais, avec les mêmes clés dans les deux fichiers.
+
+**Ajouter un thème de couleurs.** Il faut une migration, `Themes.java`, et les couleurs côté site.
+
+**Mettre à jour une bibliothèque.** Les versions sont dans `build.gradle`. Dependabot propose les mises à jour une fois par mois.
+
+### Tests
+
+```bash
+./gradlew test
+./gradlew test --tests '*StripeGatewayTest'   # une seule classe
+```
+
+Docker doit être ouvert : les tests créent leur propre base et la jettent ensuite. Le rapport est dans `build/reports/tests/test/index.html`. Le détail est dans [docs/integration-tests.md](docs/integration-tests.md).
+
+À chaque push sur `master`, GitHub lance les tests et vérifie que l'image Docker se construit. **Rien n'est mis en ligne automatiquement.**
+
+# Déploiement
 
 Ce guide couvre les deux images du projet :
 
@@ -72,7 +255,7 @@ Un seul domaine doit servir le site. Les autres (`www`, `.fr`, `.app`) doivent r
 
 Les réglages communs sont dans `application.yml`. Aucun secret ne doit entrer dans ces fichiers, dans Git ou dans une image : `.env*` est exclu par `.gitignore` et `.dockerignore`. En production, le backend refuse de démarrer s'il manque une valeur.
 
-Flyway crée et met à jour les tables au démarrage, à partir de `src/main/resources/db/migration`. Ne jamais modifier un fichier déjà exécuté : ajouter `V2__...sql`, `V3__...sql`, etc.
+Flyway crée et met à jour les tables au démarrage : voir [Modifier le projet](#modifier-le-projet). Sauvegarder la base avant de déployer une version qui ajoute une migration, car revenir à l'ancienne image n'annule pas le changement des tables.
 
 ### Limiter les demandes par visiteur
 
@@ -88,21 +271,6 @@ gcloud run services update springboot-backend --region=$REGION --update-secrets=
 ```
 
 La limite est de 30 demandes par quart d'heure et par route, réglable dans `application.yml`. Elle n'est pas active en local.
-
-### Lancer le backend en local
-
-```bash
-cd backend-gigs-app
-cp -n .env.example .env   # puis remplir JWT_SECRET
-docker compose up -d
-./gradlew bootRun
-```
-
-Les emails ne partent jamais en local : ils arrivent dans une fausse boîte mail, sur http://localhost:8025.
-
-La base locale est vide au départ et n'a aucun lien avec la production. Pour que le web l'utilise, le lancer avec `npm run dev:web:local` depuis `gigs-app-react-native`.
-
-Pour essayer l'abonnement, suivre [docs/stripe.md](docs/stripe.md). La liste de villes de la carte des concerts est expliquée dans [docs/places.md](docs/places.md).
 
 ## Publier sur Docker Hub et Artifact Registry
 
@@ -189,8 +357,6 @@ for SECRET in gigs-database-password gigs-smtp-password gigs-jwt-secret; do
     --role="roles/secretmanager.secretAccessor"
 done
 ```
-
-Pour reprendre les données de l'ancienne base MongoDB, suivre [docs/mongodb-import.md](docs/mongodb-import.md) avant le déploiement.
 
 L'option `--set-secrets` du déploiement ci-dessous relie ces secrets au service. Pour changer une valeur plus tard, remplacer `create` par `versions add`, puis redéployer.
 
@@ -417,36 +583,6 @@ Supprimer une image précise (définitif). Ne pas supprimer le dépôt `gigs-app
 ```bash
 gcloud artifacts docker images delete $REGISTRY/<image>@sha256:<empreinte>
 ```
-
-## Architecture
-
-```
-┌─────────────┐
-│ Navigateur  │
-└──────┬──────┘
-       │ HTTPS (cookie HttpOnly)
-       ▼
-┌─────────────────┐      ┌─────────────┐
-│    gigs-web     │      │ App mobile  │
-│ (Next.js, 8080) │      │   (Expo)    │
-└──────┬──────────┘      └──────┬──────┘
-       │ HTTPS (Bearer)         │ HTTPS (Bearer)
-       ▼                        ▼
-┌────────────────────────────────────────┐
-│    springboot-backend (Spring, 8080)   │
-└──────────────────┬─────────────────────┘
-                   ▼
-          PostgreSQL (Neon)
-```
-
-## Configuration CORS
-
-Le nouveau web n'a **rien à ajouter** dans le CORS du backend : le navigateur ne parle qu'à `gigs-web`, et c'est le serveur Next.js qui appelle le backend. Il n'y a pas non plus d'adresse de redirection à déclarer.
-
-Le CORS ne concerne que les clients qui appellent le backend depuis un navigateur. Origines autorisées dans `SecurityConfig.java` :
-- `https://angular-frontend-513726246973.europe-west1.run.app` (ancien frontend Angular)
-- `http://localhost:4200` (Angular en local)
-- `http://localhost:8081` et `http://localhost:19006` (Expo dans un navigateur)
 
 ## Notes Importantes
 

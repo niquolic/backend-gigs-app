@@ -66,42 +66,18 @@ dependencies {
     testImplementation "org.testcontainers:testcontainers-postgresql:${testcontainersVersion}"
 }
 
-// One-off copy of the former MongoDB data (docs/mongodb-import.md). It is not part of the
-// application image and can be deleted once the MongoDB database is gone.
-sourceSets {
-    mongoImport {
-        compileClasspath += sourceSets.main.output
-        runtimeClasspath += sourceSets.main.output
-    }
-    test {
-        compileClasspath += sourceSets.mongoImport.output
-        runtimeClasspath += sourceSets.mongoImport.output
-    }
-}
-
-configurations {
-    mongoImportImplementation.extendsFrom implementation
-    mongoImportRuntimeOnly.extendsFrom runtimeOnly
-}
-
-dependencies {
-    mongoImportImplementation 'org.mongodb:mongodb-driver-sync'
-    testImplementation 'org.mongodb:mongodb-driver-sync'
-    testImplementation "org.testcontainers:testcontainers-mongodb:${testcontainersVersion}"
-}
-
-tasks.register('importFromMongo', JavaExec) {
-    description = 'Copies MongoDB data to PostgreSQL. Checks only, unless --args=--commit is given.'
-    group = 'application'
-    classpath = sourceSets.mongoImport.runtimeClasspath
-    mainClass = 'com.example.backendgigsapp.mongoimport.MongoImport'
-}
-
 tasks.register('setupStripe', JavaExec) {
     description = 'Creates or updates the product, the prices and the customer portal in Stripe (docs/stripe.md).'
     group = 'application'
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'com.example.backendgigsapp.billing.StripeSetup'
+}
+
+tasks.register('exportMemberData', JavaExec) {
+    description = 'Prepares the copy of their data that a member asked for: --args="member@example.com" (docs/member-data.md).'
+    group = 'application'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.example.backendgigsapp.privacy.MemberDataExport'
 }
 
 tasks.named('test') {

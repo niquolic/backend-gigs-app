@@ -4,7 +4,7 @@ The suite uses JUnit 5, Cucumber/Gherkin and Tzatziki to exercise the HTTP API o
 
 ## Run locally
 
-Requirements: Java 25 and Docker (Testcontainers starts the databases automatically).
+Requirements: Java 25 and Docker (Testcontainers starts the database automatically).
 
 ```bash
 ./gradlew test
@@ -25,7 +25,7 @@ Cucumber scenarios are under `src/test/resources/features`:
 - `suggestions.feature`: names shared by all users, their spelling and their order.
 - `venue-stats.feature` and `year-stats.feature`: rankings, pagination and isolation between users.
 
-`MongoImportTest` checks the one-off copy from MongoDB with a temporary MongoDB container.
+`MemberDataExportTest` checks the copy of their data that a member can ask for ([member-data.md](member-data.md)). It fails when a table or a column about members is added, until someone decides whether it belongs to the copy.
 
 Emails are kept in memory by `RecordingEmailSender`: the tests never send any.
 

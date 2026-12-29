@@ -2,7 +2,7 @@
 
 État au 29 décembre 2026. Ce qui concerne le site (domaine, textes légaux, référencement, bêta) est dans `gigs-app-react-native/apps/web/A-FAIRE.md`, noté **[front]** ici.
 
-**Où on en est :** le code de Showmory est sur `master`, mais le site en ligne tourne encore avec une version du 23 décembre. Elle utilise déjà Neon, avec tes vrais concerts. Aucun email, aucun abonnement et aucun nouveau nom n'est en ligne.
+**Où on en est :** le code de Showmory est sur `master`, mais le site en ligne tourne encore avec une version du 23 décembre. Elle utilise déjà Neon, avec tes vrais concerts. Rien de ce qui a été fait depuis n'est en ligne : emails, abonnement, carte des concerts, nouveau nom.
 
 ## L'ordre à suivre
 
@@ -52,10 +52,10 @@ Ce fichier contient des données personnelles : ne le mets ni dans Git, ni dans 
 
 - [x] Cluster Atlas supprimé. Le mot de passe écrit dans l'historique Git ne donne donc plus accès à rien. Une ancienne clé de session y est aussi, mais elle est trop courte : le serveur refuse de démarrer avec une clé de cette taille.
 - [ ] Si ce mot de passe sert ailleurs, le changer là-bas : il reste lisible dans l'historique.
-- [ ] Supprimer le secret : `gcloud secrets delete gigs-mongodb-uri`.
-- [ ] Supprimer de ton Mac `.env.mongo` et `.env.mongo.ancien`.
+- [x] Secret `gigs-mongodb-uri` supprimé de Google Cloud.
+- [x] `.env.mongo` et `.env.mongo.ancien` supprimés de ton Mac.
 - [ ] Supprimer de Docker Hub les anciennes images du backend, si elles y sont : celle de ton Mac contenait l'adresse MongoDB et une clé de session.
-- [ ] Retirer le code de copie depuis MongoDB : la liste est à la fin de [docs/mongodb-import.md](docs/mongodb-import.md).
+- [x] Code de copie depuis MongoDB, son test et sa documentation retirés du projet.
 
 Les très anciennes versions du serveur sur Cloud Run, qui lisaient MongoDB, ne peuvent plus servir de secours.
 
@@ -118,6 +118,7 @@ Le détail est dans [docs/stripe.md](docs/stripe.md). Rien n'est encaissé ici.
 - [ ] Payer un abonnement mensuel, puis avancer le temps d'un mois (partie 1, « Voir le renouvellement automatique »). Le renouvellement n'a été vérifié qu'avec un faux Stripe.
 - [ ] Refaire l'essai après une résiliation : aucune nouvelle facture, et l'accès se ferme à la date prévue.
 - [ ] Essayer la rétractation : remboursement complet et accès coupé tout de suite.
+- [ ] Avec ce compte abonné, essayer chaque avantage : récap, stats avancées, carte, trois thèmes, stories, affiche, badge et export Excel. Après la fin de l'abonnement, vérifier que tout se referme et que le site repasse en Bonbon.
 - [ ] Lire les emails reçus à chaque étape, sur http://localhost:8025.
 - [ ] En ligne, toujours en mode test : créer la destination des messages et les deux secrets (partie 2).
 - [ ] Régler **Upcoming renewal events** sur [45 jours](https://dashboard.stripe.com/settings/billing/automatic). Ce réglage déclenche l'email obligatoire avant un renouvellement annuel, et doit être fait avant la première vente.
@@ -145,9 +146,10 @@ Tu as choisi Google Cloud d'abord, puis OVH à la fin.
 
 - [ ] **Lieux en double.** « Zénith » et « Zénith de Lille » comptent comme deux lieux, donc leurs pages et « Qui y était ? » sont séparés. Seuls les majuscules et les accents sont ignorés. Il faudra de quoi fusionner deux noms.
 - [ ] **Noms saisis par les membres.** Ils sont proposés à tous, même une faute ou un lieu privé comme « Chez Paul ». Rien ne permet encore d'en masquer un.
-- [ ] **Copie des données d'un membre.** Un non-abonné peut la demander gratuitement par email, mais aucun outil ne la prépare : il faudrait chercher dans la base à la main. À développer avant l'ouverture.
+- [x] **Copie des données d'un membre.** L'outil est prêt : une commande sur ton Mac prépare le fichier, et tu l'envoies par email. La marche à suivre est dans [docs/member-data.md](docs/member-data.md). Tu as un mois pour répondre à une demande.
+- [ ] **Avant la première demande** : déployer le backend (partie 4), car l'outil ne marche pas avec l'ancienne base, et remplir l'email de contact dans `identity.ts` **[front]**, partie 2.
 - [ ] **Failles connues.** Les dépendances ont été comparées à la base OSV le 28 décembre. Il reste une alerte haute en ligne, sur `jjwt` 0.13.0 (CVE-2026-142242), sans correctif publié. Elle vise les jetons chiffrés, que le serveur refuse. Mettre `jjwt` à jour dès qu'un correctif sort. L'autre alerte, sur `guava`, ne concerne que les tests.
-- [ ] **README.** La partie « Configuration CORS » cite encore l'ancien site Angular, qui n'est plus autorisé dans le code.
+- [x] **README.** Réécrits dans les deux projets, avec de quoi reprendre le code après une pause.
 - [ ] Supprimer le service `angular-frontend` de Cloud Run s'il existe encore.
 
 ## 11. Finir les vérifications automatiques
