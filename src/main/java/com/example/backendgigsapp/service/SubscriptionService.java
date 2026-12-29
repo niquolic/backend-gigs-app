@@ -175,7 +175,9 @@ public class SubscriptionService {
     }
 
     public void endForDeletedAccount(UUID userId) {
-        subscriptionRepository.findCustomer(userId).ifPresent(stripe::deleteCustomer);
+        if (properties.isEnabled()) {
+            subscriptionRepository.findCustomer(userId).ifPresent(stripe::deleteCustomer);
+        }
     }
 
     private String checkout(UUID userId, String customerId, Plan plan, String currency) {
