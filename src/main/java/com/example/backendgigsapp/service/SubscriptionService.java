@@ -144,6 +144,9 @@ public class SubscriptionService {
 
     /** The message only says who changed. It is refused when Stripe cannot answer: it will be sent again. */
     public void receive(String payload, String signature) {
+        if (!properties.isEnabled()) {
+            return;
+        }
         stripe.readNotice(payload, signature).ifPresent(notice ->
                 // Unknown after the deletion of an account.
                 subscriptionRepository.findUser(notice.customerId()).ifPresent(userId -> {
