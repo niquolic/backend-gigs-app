@@ -43,8 +43,9 @@ jwt:
   # 30 days, like the session cookie of the web app.
   expiration-ms: ${JWT_EXPIRATION_MS:2592000000}
 
-# Subscription. Without a key, nothing can be bought and the rest of the application works: see docs/stripe.md.
+# Subscription is deliberately disabled for the public free launch. Set enabled=true only after legal and payment setup is complete.
 billing:
+  enabled: false
   secret-key: ${STRIPE_SECRET_KEY:}
   webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
   api-base: https://api.stripe.com
