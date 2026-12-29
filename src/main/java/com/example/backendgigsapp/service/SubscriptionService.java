@@ -72,6 +72,7 @@ public class SubscriptionService {
 
     /** Protects what the subscription opens. */
     public void requirePremium(UUID userId) {
+        requireBillingEnabled();
         if (!subscriptionRepository.hasAccess(userId)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "SUBSCRIPTION_REQUIRED", "This needs a subscription.");
         }
@@ -79,12 +80,14 @@ public class SubscriptionService {
 
     /** Asks Stripe again: when the user comes back from its pages, its message may not have arrived yet. */
     public SubscriptionResponse refresh(UUID userId) {
+        requireBillingEnabled();
         subscriptionRepository.findCustomer(userId).ifPresent(this::copyFromStripe);
         return get(userId);
     }
 
     /** Returns the address of the payment page. */
     public String startCheckout(UUID userId, Plan plan, String currency) {
+        requireBillingEnabled();
         Optional<String> known = subscriptionRepository.findCustomer(userId);
         if (known.isPresent()) {
             try {
@@ -98,6 +101,7 @@ public class SubscriptionService {
 
     /** Returns the address of the page to manage the subscription. */
     public String openPortal(UUID userId) {
+        requireBillingEnabled();
         String customerId = requireCustomer(userId);
         try {
             return stripe.createPortal(customerId, languageOf(userId));
@@ -108,6 +112,7 @@ public class SubscriptionService {
 
     /** Stops the renewal: the access stays until the end of what is paid. */
     public SubscriptionResponse cancel(UUID userId) {
+        requireBillingEnabled();
         SubscriptionState state = change(userId, stripe::cancelAtPeriodEnd);
         notifyCustomer(userId, email -> emails.cancelled(email, languageOf(userId), state));
         return get(userId);
@@ -115,12 +120,14 @@ public class SubscriptionService {
 
     /** Takes a cancellation back while the subscription is still there. */
     public SubscriptionResponse resume(UUID userId) {
+        requireBillingEnabled();
         change(userId, stripe::resume);
         return get(userId);
     }
 
     /** Ends the subscription at once and gives the money back: the right to change one's mind after a purchase. */
     public WithdrawalResponse withdraw(UUID userId, String name, String email) {
+        requireBillingEnabled();
         Instant declaredAt = Instant.now();
         String customerId = requireCustomer(userId);
         Subscription subscription = requireOpen(customerId);
@@ -137,6 +144,9 @@ public class SubscriptionService {
 
     /** The message only says who changed. It is refused when Stripe cannot answer: it will be sent again. */
     public void receive(String payload, String signature) {
+        if (!properties.isEnabled()) {
+            return;
+        }
         stripe.readNotice(payload, signature).ifPresent(notice ->
                 // Unknown after the deletion of an account.
                 subscriptionRepository.findUser(notice.customerId()).ifPresent(userId -> {
@@ -165,7 +175,9 @@ public class SubscriptionService {
     }
 
     public void endForDeletedAccount(UUID userId) {
-        subscriptionRepository.findCustomer(userId).ifPresent(stripe::deleteCustomer);
+        if (properties.isEnabled()) {
+            subscriptionRepository.findCustomer(userId).ifPresent(stripe::deleteCustomer);
+        }
     }
 
     private String checkout(UUID userId, String customerId, Plan plan, String currency) {
@@ -227,6 +239,12 @@ public class SubscriptionService {
 
     private String languageOf(UUID userId) {
         return preferencesService.getForUser(userId).getLanguage();
+    }
+
+    private void requireBillingEnabled() {
+        if (!properties.isEnabled()) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "FEATURE_UNAVAILABLE", "This feature is temporarily unavailable.");
+        }
     }
 
     private static ApiException noSubscription() {

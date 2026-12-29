@@ -19,6 +19,7 @@ spring:
     host: smtp.invalid
 
 billing:
+  enabled: true
   # Not a real key: the scenarios replace the address with the one of FakeStripe.
   secret-key: test-only-stripe-key
   webhook-secret: test-only-webhook-secret
