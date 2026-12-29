@@ -8,36 +8,36 @@
 
 | Quand | Quoi |
 |---|---|
-| Aujourd'hui | 1. Sauvegarde · 11. Vérifications au vert · Domaines et INPI **[front]** |
-| Avant de déployer | 2. Reste de MongoDB · 3. Emails · Email de contact **[front]** |
+| Aujourd'hui | 6. Première nuit de sauvegarde · 11. Vérifications au vert · Domaines et INPI **[front]** |
+| Avant de déployer | 1. Sauvegarde à refaire · 2. Reste de MongoDB · 3. Emails · Email de contact **[front]** |
 | Mise en ligne | 4. Déployer · 5. Limite par visiteur · Vérifications et Google **[front]** |
-| Bêta gratuite | 6. Sauvegarde automatique · Testeurs **[front]** |
+| Bêta gratuite | Testeurs **[front]** |
 | Avant le premier vrai paiement | 7. Tester Stripe · Statut, textes relus **[front]** · 8. Stripe en réel |
 | Plus tard | 9. OVH · 10. Rangement |
 
 Les commandes utilisent les variables du [README](README.md), partie « Variables ». Ne colle jamais un mot de passe ou une clé dans ce fichier, dans Git ou dans un chat.
 
-## 1. Sauvegarder la base (urgent)
+## 1. Sauvegarder la base
 
-Depuis la suppression de MongoDB, Neon a la seule copie en ligne de tes concerts. Avec l'offre gratuite, on n'y revient que [6 heures en arrière](https://neon.com/docs/introduction/backups), et aucune sauvegarde quotidienne n'est en place. Fais cette première sauvegarde sans attendre la mise en ligne.
+Depuis la suppression de MongoDB, Neon a la seule copie en ligne de tes concerts. Avec l'offre gratuite, on n'y revient que [6 heures en arrière](https://neon.com/docs/introduction/backups), d'où la sauvegarde quotidienne (partie 6), installée le 29 décembre. La première sauvegarde est faite : `~/Documents/Sauvegardes-Showmory/neon.dump`, sur ton Mac. Elle a été restaurée le 29 décembre, avec ses 162 concerts. Les commandes restent ici pour la prochaine.
 
-- [ ] Prendre dans Neon l'adresse **directe** (sans `-pooler`), le nom de la base et l'utilisateur, puis, avec Docker ouvert :
+- [x] Prendre dans Neon l'adresse **directe** (sans `-pooler`), le nom de la base et l'utilisateur, puis, avec Docker ouvert :
 
   ```bash
-  mkdir -p ~/Sauvegardes-Showmory
+  mkdir -p ~/Documents/Sauvegardes-Showmory
   export PGPASSWORD="$(gcloud secrets versions access latest --secret=gigs-database-password)"
   docker run --rm -e PGPASSWORD -e PGSSLMODE=require postgres:18-alpine \
     pg_dump --format=custom --no-owner --no-privileges \
-    -h <hôte Neon> -U <utilisateur> -d <base> > ~/Sauvegardes-Showmory/$(date +%F).dump
+    -h <hôte Neon> -U <utilisateur> -d <base> > ~/Documents/Sauvegardes-Showmory/$(date +%F).dump
   unset PGPASSWORD
   ```
 
-- [ ] Vérifier qu'elle se restaure, dans une base locale à part. Depuis `backend-gigs-app` :
+- [x] Vérifier qu'elle se restaure, dans une base locale à part. Depuis `backend-gigs-app` :
 
   ```bash
   docker compose up -d
   docker compose exec -T postgres createdb -U gigs verification
-  docker compose exec -T postgres pg_restore -U gigs -d verification --no-owner < ~/Sauvegardes-Showmory/$(date +%F).dump
+  docker compose exec -T postgres pg_restore -U gigs -d verification --no-owner < ~/Documents/Sauvegardes-Showmory/$(date +%F).dump
   docker compose exec -T postgres psql -U gigs -d verification -c "select count(*) from gigs"
   docker compose exec -T postgres dropdb -U gigs verification
   ```
@@ -46,7 +46,15 @@ Depuis la suppression de MongoDB, Neon a la seule copie en ligne de tes concerts
 
 Ce fichier contient des données personnelles : ne le mets ni dans Git, ni dans un dossier partagé.
 
-- [ ] La refaire juste avant de déployer : la nouvelle version modifie les tables (fichiers `V2` à `V16` de `db/migration`). `V16` charge les villes de la carte : 5 à 10 secondes de plus au premier démarrage, et environ 48 Mo dans Neon ([docs/places.md](docs/places.md)).
+- [ ] Supprimer `neon.dump` de ton Mac avant le 7 février 2027, une fois la partie 6 vérifiée : la politique de confidentialité annonce des sauvegardes gardées 40 jours au plus.
+
+- [ ] La refaire juste avant de déployer. Une seule commande suffit maintenant :
+
+  ```bash
+  gcloud run jobs execute showmory-backup --region=europe-west1 --wait
+  ```
+
+  La nouvelle version modifie les tables (fichiers `V2` à `V16` de `db/migration`). `V16` charge les villes de la carte : 5 à 10 secondes de plus au premier démarrage, et environ 48 Mo dans Neon ([docs/places.md](docs/places.md)).
 
 ## 2. Finir de retirer MongoDB
 
@@ -92,7 +100,7 @@ Tu as déjà un compte Brevo et le secret `gigs-smtp-password`. Il faut d'abord 
 - [ ] Vérifier : `401` pour le backend et `200` pour le web (README, « Services »), puis aucune erreur dans les logs.
 - [ ] Se reconnecter (les cookies ont changé de nom), ajouter ton email dans « Mon compte » et le confirmer. Sans email confirmé, « Mot de passe oublié » ne peut rien t'envoyer.
 
-Si ça se passe mal : README, « Revenir à une version précédente ». La base, elle, aura déjà changé. Si l'ancienne version ne marche plus avec, il reste la sauvegarde de la partie 1.
+Si ça se passe mal : README, « Revenir à une version précédente ». La base, elle, aura déjà changé. Si l'ancienne version ne marche plus avec, il reste la sauvegarde de la partie 1 : [docs/backup.md](docs/backup.md), « Restaurer ».
 
 Ne pas augmenter `--max-instances=1` : le README explique pourquoi.
 
@@ -106,8 +114,24 @@ Elle freine quelqu'un qui essaie des mots de passe sur beaucoup de comptes. Elle
 
 À avoir avant d'inviter des testeurs : ce seront leurs concerts, plus seulement les tiens.
 
-- [ ] Choisir : l'offre payante de Neon, qui planifie les sauvegardes, ou un export quotidien gratuit vers un stockage privé, à développer. Je conseille l'export : il servira aussi sur OVH.
-- [ ] Refaire un essai de restauration avec la première sauvegarde automatique.
+Chaque nuit à 3 h 30, une copie de la base est rangée dans un stockage privé de Google, en Belgique. Le détail est dans [docs/backup.md](docs/backup.md).
+
+- [x] Choix fait et code écrit.
+- [x] Créer un compte gratuit sur [Healthchecks.io](https://healthchecks.io), puis un « check » de type **Cron** : `30 3 * * *`, fuseau `Europe/Paris`, délai `1 hour`. Il t'écrit si une sauvegarde manque.
+- [x] Mettre l'adresse du check dans `backup/.env`, à la ligne `HEALTHCHECK_URL`. Le reste y est déjà rempli.
+- [x] Lancer l'installation depuis `backend-gigs-app`, avec Docker ouvert. Elle fait aussi une première sauvegarde.
+
+  ```bash
+  gcloud auth configure-docker europe-west1-docker.pkg.dev
+  ./backup/deploy.sh
+  ```
+
+- [ ] Faire un essai de restauration avec `./backup/restore.sh gigs_app_2`, vérifier le nombre de concerts, puis supprimer cette base d'essai dans Neon.
+- [ ] Le 30 décembre au matin, vérifier que la sauvegarde de 3 h 30 est arrivée toute seule. Le check doit être vert sur Healthchecks.io, et un nouveau fichier doit apparaître ici :
+
+  ```bash
+  gcloud storage ls gs://gigs-app-474018-backups
+  ```
 
 ## 7. Finir les tests de Stripe
 
@@ -140,7 +164,8 @@ Tu as choisi Google Cloud d'abord, puis OVH à la fin.
 - [ ] Remettre toutes les variables et tous les secrets : la liste est dans le README, « Configuration des services ».
 - [ ] Installer un certificat HTTPS, indispensable aux cookies de connexion.
 - [ ] Remesurer la vitesse des suggestions : environ 7 ms mesurés sur une base fictive, mais pas sur ce serveur.
-- [ ] Mettre à jour l'hébergeur dans les textes légaux **[front]**.
+- [ ] Remettre la sauvegarde quotidienne : `backup.sh` est réutilisable, mais il faudra copier les fichiers hors du serveur et effacer les anciens ([docs/backup.md](docs/backup.md), « Plus tard, sur OVH »).
+- [ ] Mettre à jour l'hébergeur et le lieu des sauvegardes dans les textes légaux **[front]**.
 
 ## 10. Défauts connus et rangement
 
